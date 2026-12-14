@@ -1,0 +1,131 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 27,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "base-windows-msvc",
+      "hidden": true,
+      "generator": "Ninja Multi-Config",
+      "binaryDir": "${sourceDir}/out/b/${presetName}",
+      "installDir": "${sourceDir}/out/i/${presetName}",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "architecture": {
+        "value": "x64",
+        "strategy": "external"
+      },
+      "cacheVariables": {
+        "CMAKE_CONFIGURATION_TYPES": "Debug;Release;RelWithDebInfo",
+        "CMAKE_DEFAULT_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "windows-msvc",
+      "inherits": "base-windows-msvc",
+      "displayName": "Windows x64 MSVC (Static, Ninja Multi-Config)",
+      "description": "Default static build preset supporting Debug, Release, and RelWithDebInfo",
+      "cacheVariables": {
+        "MJQ_BUILD_SHARED": "OFF"
+      }
+    },
+    {
+      "name": "windows-msvc-shared",
+      "inherits": "base-windows-msvc",
+      "displayName": "Windows x64 MSVC (Shared DLL, Ninja Multi-Config)",
+      "description": "Single aggregated DLL build preset supporting Debug, Release, and RelWithDebInfo",
+      "cacheVariables": {
+        "MJQ_BUILD_SHARED": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-msvc-debug",
+      "configurePreset": "windows-msvc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "windows-msvc-release",
+      "configurePreset": "windows-msvc",
+      "configuration": "Release"
+    },
+    {
+      "name": "windows-msvc-relwithdebinfo",
+      "configurePreset": "windows-msvc",
+      "configuration": "RelWithDebInfo"
+    },
+    {
+      "name": "windows-msvc-shared-debug",
+      "configurePreset": "windows-msvc-shared",
+      "configuration": "Debug"
+    },
+    {
+      "name": "windows-msvc-shared-release",
+      "configurePreset": "windows-msvc-shared",
+      "configuration": "Release"
+    },
+    {
+      "name": "windows-msvc-shared-relwithdebinfo",
+      "configurePreset": "windows-msvc-shared",
+      "configuration": "RelWithDebInfo"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "test-debug",
+      "configurePreset": "windows-msvc",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "test-release",
+      "configurePreset": "windows-msvc",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "test-relwithdebinfo",
+      "configurePreset": "windows-msvc",
+      "configuration": "RelWithDebInfo",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "test-shared-debug",
+      "configurePreset": "windows-msvc-shared",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "test-shared-release",
+      "configurePreset": "windows-msvc-shared",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "test-shared-relwithdebinfo",
+      "configurePreset": "windows-msvc-shared",
+      "configuration": "RelWithDebInfo",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}

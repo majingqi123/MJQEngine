@@ -5,7 +5,7 @@ ReadWhen: 配置新的开发机器时；新增或升级开发工具时；环境�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-09
+Updated: 2026-12-14
 Related: ../Project/ProjectOverview.md
 ---
 
@@ -29,13 +29,13 @@ Related: ../Project/ProjectOverview.md
 | E10 | CI 渲染测试 | GitHub 托管 Windows CI 上使用 Mesa 软件渲染（`llvmpipe`，OpenGL 4.5） | 用于渲染回归测试；真实显卡表现由本地和人工测试覆盖 |
 | E11 | 图形调试工具 | 必装 RenderDoc（最新正式版）；可选显卡厂商性能分析工具（NVIDIA Nsight Graphics、AMD Radeon GPU Profiler 等） | — |
 
-## 2. 由 REQ-0001 调研决定的事项
+## 2. 已由 REQ-0001 / ADR-0001 决定的事项
 
-以下事项与工程组织密切相关，作为 REQ-0001（第三方库管理与 CMake 工程组织）的一部分，通过方案调研决定，不在本清单中直接决定：
+以下原待定事项已通过 REQ-0001 调研与 `ADR-0001-BuildAndDependencyManagement.md` 正式确定，无需额外安装 `vcpkg` 或独立 `Ninja`：
 
-- 依赖管理方式（vcpkg、CPM/FetchContent、git submodule 等），以及是否需要额外安装工具（例如 vcpkg）；
-- CMake 生成器（Visual Studio 生成器还是 Ninja），以及 CMakePresets 的组织方式；
-- 测试框架。
+- **依赖管理方式**：采用仓库内 `ThirdParty/` 精简归档（默认源码入库随引擎构型编译；仅对纯 C ABI 或体量极大且官方同时提供可用 `Debug` + `Release` 预编译包的特定库，经专项 `ThirdPartyEvaluation` 批准后允许以 `IMPORTED` 目标接入 `.lib`/`.dll`）。系统级 SDK（`Windows SDK`、`Vulkan SDK`、`DX12`）仍走本机安装与 `find_package`。
+- **CMake 生成器与预设**：主生成器采用 `Ninja Multi-Config`（直接使用 E02 必装组件“适用于 Windows 的 C++ CMake 工具”内置的 `ninja.exe`），统一通过 `CMakePresets.json` 管理 `Debug` / `Release` / `RelWithDebInfo` 构型与 `windows-msvc` / `windows-msvc-shared` 预设；命令行与 CI 须先初始化 MSVC 环境（`vcvarsall.bat`）。
+- **测试框架**：选用 `Catch2 v3`（`v3.16.1`，`BSL-1.0`），托管于 `ThirdParty/Catch2/`，静态编译并仅限 `Tests/` 目标链接，通过 `catch_discover_tests()` 接入 CTest。
 
 ## 3. 以后再决定的事项
 
@@ -57,3 +57,4 @@ Related: ../Project/ProjectOverview.md
 | 日期 | 内容 |
 |---|---|
 | 2026-12-09 | 初版批准。E01～E11 全部确定；以 VS2022 17.14 为基准（不承诺兼容 VS2019）；CMake 最低 3.27；GitHub 仓库 `https://github.com/majingqi123/MJQEngine.git`。 |
+| 2026-12-14 | 依据已批准的 `ADR-0001` 更新第 2 节，确认依赖管理、Ninja Multi-Config 生成器与 Catch2 v3 选型结果，未新增额外必需安装工具（已随 REQ-0001 关卡 4 验收确认）。 |

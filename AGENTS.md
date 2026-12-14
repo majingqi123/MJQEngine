@@ -6,9 +6,9 @@
 
 MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMake，Windows 优先，不含编辑器），同时用于建设一套“人做决策、AI 做调研与执行”的研发体系。详见 `Docs/Project/ProjectOverview.md`。
 
-**当前阶段：阶段 0（AI 研发体系建设）。** 仓库中尚无引擎代码，也尚无构建和测试命令。项目总纲、范围、研发流程、文档规范、环境要求和模板均已批准。
+**当前阶段：阶段 1（架构与工程基础）。** 阶段 0（AI 研发体系建设与 REQ-0001 试运行）已完成，项目总纲、范围、研发流程、文档规范、环境要求、模板与 `ADR-0001` 均已批准；仓库已具备最小 CMake 工程骨架与 Catch2 单元测试验证（尚无正式引擎业务模块实现）。
 
-**当前任务：REQ-0001（第三方库管理与 CMake 工程组织），级别 L，尚未开始。** 下一步只做这一件事：按 `AI/Templates/FeatureRequest.md` 起草 `Work/Requests/REQ-0001-BuildAndDependencyManagement.md`，交给负责人做需求关卡确认。确认前不得调研、不得写方案、不得搭建工程或写引擎代码。需求确认后的顺序是：方案对比 → 征得同意后再交叉评审 → 负责人拍板并形成 `ADR-0001` → 把试运行中发现的问题记入 `AI/Lessons.md`。任务进行中以 `Work/` 里的文件为准，并同步更新本节。
+**当前任务：等待负责人提出下一个需求。** （最近完成：REQ-0001 第三方库管理与 CMake 工程组织，级别 L，已于 2026-12-14 验收通过并归档 `ADR-0001`，试运行经验已记入 `AI/Lessons.md`，交付记录见 `Work/Deliveries/BuildAndDependencyManagement/`。）
 
 ## 2. 开始任何任务前
 
@@ -69,4 +69,12 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 
 ## 6. 构建与测试
 
-尚未建立，阶段 1 补充。届时本节只列出命令，完整说明见 `Docs/Environment/BuildAndRun.md`。
+> 请在 Developer PowerShell for VS 2022（或已执行 `vcvars64.bat` 的终端）中执行；完整构建与运行说明将在阶段 1 补充至 `Docs/Environment/BuildAndRun.md`。
+
+```powershell
+cmake --preset windows-msvc
+cmake --build --preset windows-msvc-debug
+ctest --preset test-debug
+```
+
+单聚合动态库预设为 `windows-msvc-shared` / `windows-msvc-shared-debug` / `test-shared-debug`。

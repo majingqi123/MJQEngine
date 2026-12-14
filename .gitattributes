@@ -12,3 +12,5 @@
 *.exe binary
 *.lib binary
 *.pdb binary
+
+ThirdParty/** linguist-vendored

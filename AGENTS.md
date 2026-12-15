@@ -8,7 +8,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 
 **当前阶段：阶段 1（架构与工程基础）。** 阶段 0（AI 研发体系建设与 REQ-0001 试运行）已完成，项目总纲、范围、研发流程、文档规范、环境要求、模板与 `ADR-0001` 均已批准；仓库已具备最小 CMake 工程骨架与 Catch2 单元测试验证（尚无正式引擎业务模块实现）。
 
-**当前任务：REQ-0002（C++ 编码与命名规范及代码检查配置），级别 L（暂定，待需求卡确认），尚未开始。** 下一步只做这一件事：按 `AI/Templates/FeatureRequest.md` 起草 `Work/Requests/REQ-0002-CodingStandardsAndChecks.md`（涵盖 `CodingStandards.md`、`NamingConventions.md` 与 `.clang-format` / `.clang-tidy` 配置等），交给负责人做需求关卡确认。确认前不得调研、不得写方案、不得修改规范或配置文件。任务进行中以 `Work/` 里的文件为准，并同步更新本节。（最近完成：REQ-0001 第三方库管理与 CMake 工程组织，级别 L，已于 2026-12-14 验收通过并归档 `ADR-0001`，交付记录见 `Work/Deliveries/BuildAndDependencyManagement/`。）
+**当前任务：REQ-0003（CI 流水线与工程自动化脚本），级别 L（暂定，待需求卡确认），尚未开始。** 下一步只做这一件事：按 `AI/Templates/FeatureRequest.md` 起草 `Work/Requests/REQ-0003-CIPipelineAndAutomation.md`，交给负责人做关卡 1 需求确认。确认前不得调研、不得写方案、不得修改工作流或脚本文件。任务进行中以 `Work/` 里的文件为准，并同步更新本节。（最近完成：REQ-0002 C++ 编码与命名规范及代码检查配置，级别 L，已于 2026-12-15 验收通过并归档 `ADR-0002`，交付记录见 `Work/Deliveries/CodingStandardsAndChecks/`。）
 
 ## 2. 开始任何任务前
 
@@ -78,3 +78,9 @@ ctest --preset test-debug
 ```
 
 单聚合动态库预设为 `windows-msvc-shared` / `windows-msvc-shared-debug` / `test-shared-debug`。
+
+代码格式、异常/RTTI 词法检查与 `clang-tidy` 静态分析（需先在 `.venv` 安装 `requirements.txt`）：
+
+```powershell
+.venv\Scripts\python.exe Scripts/CheckCode.py --all --build-dir out/b/windows-msvc --config Debug
+```

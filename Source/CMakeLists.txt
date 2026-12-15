@@ -4,7 +4,7 @@ include(GenerateExportHeader)
 set(CMAKE_DEBUG_POSTFIX "d")
 
 set(_mjq_core_headers
-    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/EngineInfo.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/EngineInfo.h"
 )
 
 set(_mjq_core_sources
@@ -12,7 +12,7 @@ set(_mjq_core_sources
 )
 
 set(_mjq_generated_include_dir "${PROJECT_BINARY_DIR}/GeneratedInclude")
-set(_mjq_export_header "${_mjq_generated_include_dir}/MJQ/EngineExport.hpp")
+set(_mjq_export_header "${_mjq_generated_include_dir}/MJQ/EngineExport.h")
 
 if(MJQ_BUILD_SHARED)
     add_library(MJQCore OBJECT

@@ -1,12 +1,12 @@
-#include <MJQ/Core/EngineInfo.hpp>
+#include <MJQ/Core/EngineInfo.h>
 
 #include <cstring>
 #include <iostream>
 
 int main()
 {
-    const auto info = mjq::core::GetEngineBuildInfo();
-    if (std::strcmp(mjq::core::GetEngineName(), "MJQEngine") != 0)
+    const auto info = MJQ::Core::GetEngineBuildInfo();
+    if (std::strcmp(MJQ::Core::GetEngineName(), "MJQEngine") != 0)
     {
         return 1;
     }

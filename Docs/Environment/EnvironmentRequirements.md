@@ -23,8 +23,8 @@ Related: ../Project/ProjectOverview.md
 | E04 | Windows SDK | 固定一个版本（如 10.0.22621 或更高） | 具体版本号在阶段 1 搭建工程时确定，确保各机器构建一致，并为后续 DX12 后端做准备 |
 | E05 | Git 与文本规范 | Git 2.40+；换行符统一 LF（由 `.gitattributes` 控制）；文件编码 UTF-8（无 BOM），MSVC 使用 `/utf-8` 编译；Git LFS 暂不启用 | 出现大型二进制资源时再决定是否启用 Git LFS |
 | E06 | 代码托管与 GitHub CLI | 仓库：`https://github.com/majingqi123/MJQEngine.git`；安装 GitHub CLI（`gh`） | AI 使用 `gh` 进行推送、PR 等操作仍受 `AI/Workflow.md` 的 L3 权限控制 |
-| E07 | 自动化脚本语言 | Python 3.11 或更高 | 用于文档检查、索引生成、截图比对等；第三方包通过 `requirements.txt` 固定版本 |
-| E08 | 代码格式化与静态检查 | `clang-format` + `clang-tidy`，固定一个 LLVM 版本 | 可通过 Python 包统一安装，保证各机器格式一致；具体规则见 `CodingStandards.md`（待编写） |
+| E07 | 自动化脚本语言 | Python 3.11 或更高 | 用于文档检查、索引生成、代码检查、截图比对等；第三方包通过 `requirements.txt` 固定版本，推荐安装至 `.venv` 虚拟环境 |
+| E08 | 代码格式化与静态检查 | `clang-format==23.1.4` + `clang-tidy==23.1.4`（PyPI `ssciwr` wheel） | 通过根目录 `requirements.txt` 精确锁同版安装至 `.venv`；IDE 格式化器应指向 `.venv\Scripts\clang-format.exe` 以防版本错位；具体规则见 `CodingStandards.md` 与 `ADR-0002`（升级 VS/STL 触发 `STL1000` 检查时须同步评估升级） |
 | E09 | 显卡与驱动 | 最低 OpenGL 4.5（支持 DSA）；使用显卡厂商最新正式版驱动 | 4.6 的 SPIR-V 可作为可选功能；最终在 RHI 的 ADR 中确定；测试报告须记录驱动版本 |
 | E10 | CI 渲染测试 | GitHub 托管 Windows CI 上使用 Mesa 软件渲染（`llvmpipe`，OpenGL 4.5） | 用于渲染回归测试；真实显卡表现由本地和人工测试覆盖 |
 | E11 | 图形调试工具 | 必装 RenderDoc（最新正式版）；可选显卡厂商性能分析工具（NVIDIA Nsight Graphics、AMD Radeon GPU Profiler 等） | — |
@@ -58,3 +58,4 @@ Related: ../Project/ProjectOverview.md
 |---|---|
 | 2026-12-09 | 初版批准。E01～E11 全部确定；以 VS2022 17.14 为基准（不承诺兼容 VS2019）；CMake 最低 3.27；GitHub 仓库 `https://github.com/majingqi123/MJQEngine.git`。 |
 | 2026-12-14 | 依据已批准的 `ADR-0001` 更新第 2 节，确认依赖管理、Ninja Multi-Config 生成器与 Catch2 v3 选型结果，未新增额外必需安装工具（已随 REQ-0001 关卡 4 验收确认）。 |
+| 2026-12-15 | 依据已批准的 `ADR-0002` 更新 E07/E08，确定 `requirements.txt` 精确锁定 `clang-format==23.1.4` 与 `clang-tidy==23.1.4`（`.venv` 安装、IDE 指向与 `STL1000` 重评条件）。 |

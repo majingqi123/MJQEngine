@@ -1,0 +1,5 @@
+# MJQEngine development-time Python tooling (fixed versions, ADR-0002).
+# Install in a virtual environment: python -m venv .venv && .venv\Scripts\pip install -r requirements.txt
+# Source: PyPI community wheels (ssciwr) repackaging official LLVM binaries (py2.py3-none-win_amd64).
+clang-format==23.1.4
+clang-tidy==23.1.4

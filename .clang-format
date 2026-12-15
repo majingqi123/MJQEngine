@@ -1,0 +1,68 @@
+# MJQEngine clang-format configuration (ADR-0002, LLVM 23.1.4)
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++20
+
+# Indentation and layout
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 120
+AccessModifierOffset: -4
+NamespaceIndentation: None
+IndentCaseLabels: true
+IndentPPDirectives: None
+
+# Braces (Allman)
+BreakBeforeBraces: Allman
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortLambdasOnASingleLine: All
+InsertBraces: true
+
+# Pointers, alignment, spacing
+PointerAlignment: Left
+ReferenceAlignment: Left
+SpaceBeforeParens: ControlStatements
+SpaceAfterCStyleCast: false
+SpaceAfterTemplateKeyword: true
+
+# Includes
+IncludeBlocks: Regroup
+MainIncludeChar: AngleBracket
+SortIncludes:
+  Enabled: true
+  IgnoreCase: false
+IncludeCategories:
+  # Project headers
+  - Regex: '^<MJQ/.*>$'
+    Priority: 1
+    SortPriority: 1
+    CaseSensitive: true
+  # Third-party headers (contain '/' or file extension, excluding MJQ/)
+  - Regex: '^<[^>]+\..*>$'
+    Priority: 2
+    SortPriority: 2
+    CaseSensitive: true
+  - Regex: '^<[^>]+/.*>$'
+    Priority: 2
+    SortPriority: 2
+    CaseSensitive: true
+  # C/C++ standard library headers (no slash, no extension)
+  - Regex: '^<[^/.]+>$'
+    Priority: 3
+    SortPriority: 3
+    CaseSensitive: true
+  # Quoted local headers
+  - Regex: '^".*"$'
+    Priority: 4
+    SortPriority: 4
+    CaseSensitive: true
+
+# Comments and line endings (aligned with .editorconfig)
+FixNamespaceComments: true
+ReflowComments: false
+LineEnding: LF
+InsertNewlineAtEOF: true

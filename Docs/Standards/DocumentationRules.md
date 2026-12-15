@@ -101,7 +101,7 @@ MJQEngine/
 | 功能目录 | 驼峰式，与需求名称一致 | `Work/Tasks/GPUInstancing/` |
 | 行业惯例文件 | 保持惯例名称 | `AGENTS.md`、`README.md`、`CLAUDE.md`、`LICENSE` |
 
-代码中的命名规范见 `NamingConventions.md`（待编写）。
+代码中的命名规范见 [NamingConventions.md](../Standards/NamingConventions.md)。
 
 ## 4. 文档元数据与状态
 
@@ -319,3 +319,4 @@ SupersededBy:              # 可选，仅文档状态为 Superseded 时填写
 | 2026-12-09 | 增加对 Google Antigravity 的支持；Cursor、Codex、Antigravity 直接读取 `AGENTS.md`，取消 `.cursor/rules/` 入口文件。 |
 | 2026-12-09 | 第 4.1 节增加 `Level` 字段。 |
 | 2026-12-09 | 第 2、3 节补充第三方库评估与失败报告的路径及命名约定；第 4.1 节补充 `Supersedes` / `SupersededBy` 字段说明；第 4.2 节补充 `Work/` 下计划类、报告与评估类文档的 `Status` 取值；第 4.3 节区分规范/决策类、台账类与配套体系文档的审批记录要求。 |
+| 2026-12-15 | 随 `ADR-0002` 批准更新第 3 节对 `NamingConventions.md` 的引用（去除“待编写”标注）。 |

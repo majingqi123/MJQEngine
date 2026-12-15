@@ -1,14 +1,11 @@
-#include <MJQ/Core/EngineInfo.hpp>
+#include <MJQ/Core/EngineInfo.h>
 
-#include <iostream>
+#include <cstdio>
 
 int main()
 {
-    const auto info = mjq::core::GetEngineBuildInfo();
-    std::cout << mjq::core::GetEngineName() << " v"
-              << info.majorVersion << '.' << info.minorVersion << '.' << info.patchVersion
-              << " | C++=" << info.cppStandard
-              << " | Shared=" << (info.isSharedBuild ? "ON" : "OFF") << '\n';
+    const auto info = MJQ::Core::GetEngineBuildInfo();
+    std::printf("%s v%u.%u.%u | C++=%ld | Shared=%s\n", MJQ::Core::GetEngineName(), info.majorVersion,
+                info.minorVersion, info.patchVersion, info.cppStandard, info.isSharedBuild ? "ON" : "OFF");
     return 0;
 }
-

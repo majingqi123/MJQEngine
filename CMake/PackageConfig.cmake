@@ -29,7 +29,7 @@ function(mjq_configure_package_install)
     )
 
     install(
-        FILES "${PROJECT_BINARY_DIR}/GeneratedInclude/MJQ/EngineExport.hpp"
+        FILES "${PROJECT_BINARY_DIR}/GeneratedInclude/MJQ/EngineExport.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/MJQ"
     )
 

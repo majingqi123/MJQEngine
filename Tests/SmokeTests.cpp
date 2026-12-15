@@ -1,4 +1,4 @@
-#include <MJQ/Core/EngineInfo.hpp>
+#include <MJQ/Core/EngineInfo.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -12,21 +12,20 @@
 
 namespace
 {
-    template <typename T>
-    concept Arithmetic = std::integral<T> || std::floating_point<T>;
+template <typename T>
+concept Arithmetic = std::integral<T> || std::floating_point<T>;
 
-    template <Arithmetic T>
-    constexpr T AddValues(T a, T b) noexcept
-    {
-        return a + b;
-    }
+template <Arithmetic T> constexpr T AddValues(T a, T b) noexcept
+{
+    return a + b;
+}
 } // namespace
 
 TEST_CASE("Engine build metadata matches C++20 and linkage mode", "[core][build]")
 {
-    const auto info = mjq::core::GetEngineBuildInfo();
+    const auto info = MJQ::Core::GetEngineBuildInfo();
 
-    REQUIRE(std::strcmp(mjq::core::GetEngineName(), "MJQEngine") == 0);
+    REQUIRE(std::strcmp(MJQ::Core::GetEngineName(), "MJQEngine") == 0);
     REQUIRE(info.majorVersion == 0U);
     REQUIRE(info.minorVersion == 1U);
     REQUIRE(info.patchVersion == 0U);
@@ -54,13 +53,16 @@ TEST_CASE("UTF-8 source literals compile and preserve bytes", "[utf8]")
 TEST_CASE("Multi-threaded CHECK assertions follow ADR-0001 rules", "[threading]")
 {
     std::vector<std::thread> workers;
+    workers.reserve(4);
     for (int index = 0; index < 4; ++index)
     {
-        workers.emplace_back([index]() {
-            const auto info = mjq::core::GetEngineBuildInfo();
-            CHECK(info.cppStandard >= 202002L);
-            CHECK(AddValues(index, 1) == index + 1);
-        });
+        workers.emplace_back(
+            [index]()
+            {
+                const auto info = MJQ::Core::GetEngineBuildInfo();
+                CHECK(info.cppStandard >= 202002L);
+                CHECK(AddValues(index, 1) == index + 1);
+            });
     }
 
     for (auto& worker : workers)
@@ -68,4 +70,3 @@ TEST_CASE("Multi-threaded CHECK assertions follow ADR-0001 rules", "[threading]"
         worker.join();
     }
 }
-

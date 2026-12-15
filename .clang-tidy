@@ -1,0 +1,83 @@
+# MJQEngine clang-tidy configuration (ADR-0002, LLVM 23.1.4)
+# High-signal-to-noise baseline; enforced via Scripts/CheckCode.py.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  clang-analyzer-*,
+  performance-*,
+  -performance-enum-size,
+  modernize-use-nullptr,
+  modernize-use-override,
+  modernize-use-using,
+  modernize-pass-by-value,
+  modernize-use-emplace,
+  modernize-redundant-void-arg,
+  modernize-use-equals-default,
+  google-explicit-constructor,
+  cppcoreguidelines-special-member-functions,
+  cppcoreguidelines-init-variables,
+  misc-definitions-in-headers,
+  misc-redundant-expression,
+  misc-unconventional-assign-operator,
+  misc-misplaced-const,
+  readability-identifier-naming,
+  readability-const-return-type,
+  readability-redundant-control-flow
+
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*[/\\](Source|Tests|Examples)[/\\].*'
+ExcludeHeaderFilterRegex: '.*[/\\](ThirdParty|out)[/\\].*'
+SystemHeaders: false
+ExtraArgs:
+  - -Wdocumentation
+
+CheckOptions:
+  # Namespaces (MJQ::<Module>, allow acronyms)
+  readability-identifier-naming.NamespaceCase: CamelCase
+  readability-identifier-naming.NamespaceIgnoredRegexp: '^(MJQ|RHI|API|GL|DX12|UI|IO)$'
+
+  # Types, concepts, aliases
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TypeAliasIgnoredRegexp: '^(value_type|reference|const_reference|pointer|const_pointer|size_type|difference_type|iterator|const_iterator|promise_type)$'
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.ConceptCase: CamelCase
+  readability-identifier-naming.TemplateParameterCase: CamelCase
+
+  # Functions and methods
+  readability-identifier-naming.FunctionCase: CamelCase
+  readability-identifier-naming.FunctionIgnoredRegexp: '^(main|begin|end|cbegin|cend|rbegin|rend|size|empty|data|swap|get_return_object|initial_suspend|final_suspend|return_void|return_value|unhandled_exception)$'
+  readability-identifier-naming.MethodCase: CamelCase
+  readability-identifier-naming.MethodIgnoredRegexp: '^(begin|end|cbegin|cend|rbegin|rend|size|empty|data|swap|get_return_object|initial_suspend|final_suspend|return_void|return_value|unhandled_exception)$'
+
+  # Variables and parameters
+  readability-identifier-naming.LocalVariableCase: camelBack
+  readability-identifier-naming.ParameterCase: camelBack
+  readability-identifier-naming.LocalConstantCase: camelBack
+
+  # Members (access-level distinction per ADR-0002 / R08)
+  readability-identifier-naming.PublicMemberCase: camelBack
+  readability-identifier-naming.PrivateMemberCase: camelBack
+  readability-identifier-naming.PrivateMemberPrefix: m_
+  readability-identifier-naming.ProtectedMemberCase: camelBack
+  readability-identifier-naming.ProtectedMemberPrefix: m_
+  readability-identifier-naming.StaticMemberCase: camelBack
+  readability-identifier-naming.StaticMemberPrefix: s_
+
+  # Constants (k + PascalCase; constexpr takes precedence over static member)
+  readability-identifier-naming.ConstexprVariableCase: CamelCase
+  readability-identifier-naming.ConstexprVariablePrefix: k
+  readability-identifier-naming.GlobalConstantCase: CamelCase
+  readability-identifier-naming.GlobalConstantPrefix: k
+  readability-identifier-naming.ClassConstantCase: CamelCase
+  readability-identifier-naming.ClassConstantPrefix: k
+
+  # Enums
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.EnumConstantCase: CamelCase
+
+  # Macros (exempt ADR-0001 / generate_export_header macros)
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+  readability-identifier-naming.MacroDefinitionIgnoredRegexp: '^(MJQENGINE_STATIC_DEFINE|MJQ_ENGINE_NO_EXPORT|MJQ_ENGINE_DEPRECATED|MJQ_ENGINE_DEPRECATED_EXPORT|MJQ_ENGINE_DEPRECATED_NO_EXPORT|MJQ_ENGINE_NO_DEPRECATED)$'

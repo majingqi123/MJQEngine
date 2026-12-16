@@ -5,7 +5,7 @@ ReadWhen: 承担任务拆分、编码、构建、测试和交付工作时
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-09
+Updated: 2026-12-16
 Related: ../Workflow.md
 ---
 
@@ -37,5 +37,6 @@ Related: ../Workflow.md
 - 不改变已批准的方案和架构。
 - 不删除、跳过或弱化测试。
 - 不忽略编译警告和运行时错误。
+- 不凭经验推断第三方库目录结构或仅采信搜索摘要中的外部版本/commit SHA；须通过上游试配置、`git ls-remote` 等官方渠道实核后再写入配置或脚本。
 - 同一问题自动修复不超过 3 次；达到上限时按 `AI/Templates/FailureReport.md` 报告并停止。
 - 不审查自己刚完成的代码并据此宣布通过。

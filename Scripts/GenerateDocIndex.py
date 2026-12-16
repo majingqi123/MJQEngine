@@ -97,14 +97,15 @@ def update_or_check(agents_path: Path, repo_root: Path, check_only: bool) -> int
     entries = collect_entries(repo_root)
     new_block = "\n" + render_table(entries) + "\n"
     old_block = content[inner_start:inner_end]
+    normalized_old_block = old_block.replace("\r\n", "\n")
 
-    if old_block == new_block:
+    if normalized_old_block == new_block:
         print(f"GenerateDocIndex: OK ({len(entries)} entries up-to-date).")
         return 0
 
     if check_only:
         diff = difflib.unified_diff(
-            old_block.splitlines(),
+            normalized_old_block.splitlines(),
             new_block.splitlines(),
             fromfile="AGENTS.md (current DOC_INDEX)",
             tofile="AGENTS.md (generated DOC_INDEX)",
@@ -172,6 +173,12 @@ def run_self_test() -> int:
             failures.append("Index generation is not idempotent")
         if update_or_check(agents, root, check_only=True) != 0:
             failures.append("Expected exit 0 under --check after generation")
+
+        # 5. CRLF normalization under --check must still pass when content matches
+        crlf_text = after_first.replace("\n", "\r\n")
+        agents.write_bytes(crlf_text.encode("utf-8"))
+        if update_or_check(agents, root, check_only=True) != 0:
+            failures.append("Expected exit 0 under --check when AGENTS.md uses CRLF line endings")
 
     if failures:
         print("SELF-TEST FAILED:")

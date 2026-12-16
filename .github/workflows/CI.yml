@@ -1,0 +1,287 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.result.outputs.code }}
+    steps:
+      - name: Checkout (full history for push diff)
+        if: github.event_name == 'push'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Checkout (pull request)
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Detect push base validity
+        id: push-base
+        if: github.event_name == 'push'
+        shell: bash
+        run: |
+          BEFORE="${{ github.event.before }}"
+          if [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+            echo "valid=false" >> "$GITHUB_OUTPUT"
+          elif git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "valid=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "valid=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Filter changed paths
+        id: filter
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && steps.push-base.outputs.valid == 'true')
+        continue-on-error: true
+        uses: dorny/paths-filter@0e4a8c607a759b19139f4a13f735d491c3057e95 # v3.0.4
+        with:
+          base: ${{ github.event_name == 'push' && github.event.before || '' }}
+          filters: |
+            code:
+              - 'Source/**'
+              - 'Tests/**'
+              - 'Examples/**'
+              - 'CMake/**'
+              - 'CMakeLists.txt'
+              - 'CMakePresets.json'
+              - 'Scripts/**'
+              - '.github/workflows/**'
+              - '.clang-format'
+              - '.clang-tidy'
+              - 'requirements.txt'
+              - 'ThirdParty/**'
+
+      - name: Compute fail-closed code output
+        id: result
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "workflow_dispatch: forcing code=true"
+          elif [[ "${{ github.event_name }}" == "push" && "${{ steps.push-base.outputs.valid }}" != "true" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "push base unavailable or initial commit: fail-closed code=true"
+          elif [[ "${{ steps.filter.outcome }}" != "success" ]]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            echo "paths-filter did not succeed (possible truncation/API error): fail-closed code=true"
+          else
+            echo "code=${{ steps.filter.outputs.code }}" >> "$GITHUB_OUTPUT"
+            echo "paths-filter code=${{ steps.filter.outputs.code }}"
+          fi
+
+  docs-check:
+    name: docs-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@0b93645e9fea7318ecaed2b339559b995cd655d9 # v5.3.3
+        with:
+          python-version: '3.11'
+
+      - name: Run documentation checks and index drift check
+        shell: bash
+        run: |
+          python Scripts/CheckDocs.py --self-test
+          python Scripts/CheckDocs.py
+          python Scripts/GenerateDocIndex.py --self-test
+          python Scripts/GenerateDocIndex.py --check
+
+  code-check:
+    name: code-check
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up MSVC 14.44 (x64)
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+          toolset: '14.44'
+
+      - name: Set up Python 3.11 with pip cache
+        uses: actions/setup-python@0b93645e9fea7318ecaed2b339559b995cd655d9 # v5.3.3
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+
+      - name: Create .venv and install pinned tooling
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .venv\Scripts\python.exe -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run environment preflight checks
+        shell: pwsh
+        run: |
+          .venv\Scripts\python.exe Scripts/CheckEnvironment.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .venv\Scripts\python.exe Scripts/CheckEnvironment.py --ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Configure static preset for compile_commands.json
+        shell: pwsh
+        run: |
+          cmake --preset windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run CheckCode.py (self-test and full check on windows-msvc Debug)
+        shell: pwsh
+        run: |
+          .venv\Scripts\python.exe Scripts/CheckCode.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .venv\Scripts\python.exe Scripts/CheckCode.py --all --build-dir out/b/windows-msvc --config Debug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  build-test:
+    name: build-test (${{ matrix.configure_preset }} / ${{ matrix.config }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-2022
+    permissions:
+      contents: read
+      actions: write
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ github.event_name == 'pull_request' && fromJSON('[{"configure_preset":"windows-msvc","build_preset":"windows-msvc-debug","test_preset":"test-debug","config":"Debug","shared":false},{"configure_preset":"windows-msvc-shared","build_preset":"windows-msvc-shared-release","test_preset":"test-shared-release","config":"Release","shared":true}]') || fromJSON('[{"configure_preset":"windows-msvc","build_preset":"windows-msvc-debug","test_preset":"test-debug","config":"Debug","shared":false},{"configure_preset":"windows-msvc","build_preset":"windows-msvc-release","test_preset":"test-release","config":"Release","shared":false},{"configure_preset":"windows-msvc","build_preset":"windows-msvc-relwithdebinfo","test_preset":"test-relwithdebinfo","config":"RelWithDebInfo","shared":false},{"configure_preset":"windows-msvc-shared","build_preset":"windows-msvc-shared-debug","test_preset":"test-shared-debug","config":"Debug","shared":true},{"configure_preset":"windows-msvc-shared","build_preset":"windows-msvc-shared-release","test_preset":"test-shared-release","config":"Release","shared":true},{"configure_preset":"windows-msvc-shared","build_preset":"windows-msvc-shared-relwithdebinfo","test_preset":"test-shared-relwithdebinfo","config":"RelWithDebInfo","shared":true}]') }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Set up MSVC 14.44 (x64)
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+          toolset: '14.44'
+
+      - name: Set up sccache (GHA cache backend)
+        uses: mozilla-actions/sccache-action@fc920bf99f0f9ca2ffab5aa4cf92efbe436c6152 # v0.0.11
+        with:
+          version: 'v0.11.0'
+
+      - name: Configure (${{ matrix.configure_preset }})
+        shell: pwsh
+        run: |
+          cmake --preset ${{ matrix.configure_preset }} `
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache `
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache `
+            -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build (${{ matrix.build_preset }})
+        shell: pwsh
+        run: |
+          cmake --build --preset ${{ matrix.build_preset }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test (${{ matrix.test_preset }})
+        shell: pwsh
+        run: |
+          ctest --preset ${{ matrix.test_preset }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install (${{ matrix.configure_preset }} / ${{ matrix.config }})
+        shell: pwsh
+        run: |
+          cmake --install out/b/${{ matrix.configure_preset }} --config ${{ matrix.config }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: ConsumerTest (find_package end-to-end)
+        shell: pwsh
+        run: |
+          $prefix = Join-Path $env:GITHUB_WORKSPACE "out/i/${{ matrix.configure_preset }}"
+          $buildDir = "out/consumer/${{ matrix.configure_preset }}-${{ matrix.config }}"
+          cmake -S Tests/ConsumerTest -B $buildDir -G Ninja `
+            -DCMAKE_BUILD_TYPE=${{ matrix.config }} `
+            -DCMAKE_PREFIX_PATH="$prefix"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build $buildDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ("${{ matrix.shared }}" -eq "true") {
+            $env:PATH = (Join-Path $prefix "bin") + ";" + $env:PATH
+          }
+          & (Join-Path $buildDir "MJQConsumerTest.exe")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Show sccache statistics
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: sccache --show-stats
+
+  ci-gate:
+    name: ci-gate
+    needs: [changes, docs-check, code-check, build-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate required job results (fail-closed)
+        shell: bash
+        run: |
+          CODE="${{ needs.changes.outputs.code }}"
+          R_CHANGES="${{ needs.changes.result }}"
+          R_DOCS="${{ needs.docs-check.result }}"
+          R_CHECK="${{ needs.code-check.result }}"
+          R_BUILD="${{ needs.build-test.result }}"
+
+          echo "code=$CODE changes=$R_CHANGES docs-check=$R_DOCS code-check=$R_CHECK build-test=$R_BUILD"
+
+          if [[ "$R_CHANGES" != "success" ]]; then
+            echo "FAIL: changes must be success (got $R_CHANGES)"
+            exit 1
+          fi
+          if [[ "$R_DOCS" != "success" ]]; then
+            echo "FAIL: docs-check must be success (got $R_DOCS)"
+            exit 1
+          fi
+
+          if [[ "$CODE" == "true" ]]; then
+            if [[ "$R_CHECK" != "success" ]]; then
+              echo "FAIL: code-check must be success when code=true (got $R_CHECK)"
+              exit 1
+            fi
+            if [[ "$R_BUILD" != "success" ]]; then
+              echo "FAIL: build-test must be success when code=true (got $R_BUILD)"
+              exit 1
+            fi
+          else
+            if [[ "$R_CHECK" != "skipped" && "$R_CHECK" != "success" ]]; then
+              echo "FAIL: code-check unexpected result when code!=true (got $R_CHECK)"
+              exit 1
+            fi
+            if [[ "$R_BUILD" != "skipped" && "$R_BUILD" != "success" ]]; then
+              echo "FAIL: build-test unexpected result when code!=true (got $R_BUILD)"
+              exit 1
+            fi
+          fi
+          echo "PASS: ci-gate succeeded."

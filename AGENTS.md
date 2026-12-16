@@ -8,7 +8,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 
 **当前阶段：阶段 1（架构与工程基础）。** 阶段 0（AI 研发体系建设与 REQ-0001 试运行）已完成，项目总纲、范围、研发流程、文档规范、环境要求、模板与 `ADR-0001` 均已批准；仓库已具备最小 CMake 工程骨架与 Catch2 单元测试验证（尚无正式引擎业务模块实现）。
 
-**当前任务：REQ-0003（CI 流水线与工程自动化脚本），级别 L（暂定，待需求卡确认），尚未开始。** 下一步只做这一件事：按 `AI/Templates/FeatureRequest.md` 起草 `Work/Requests/REQ-0003-CIPipelineAndAutomation.md`，交给负责人做关卡 1 需求确认。确认前不得调研、不得写方案、不得修改工作流或脚本文件。任务进行中以 `Work/` 里的文件为准，并同步更新本节。（最近完成：REQ-0002 C++ 编码与命名规范及代码检查配置，级别 L，已于 2026-12-15 验收通过并归档 `ADR-0002`，交付记录见 `Work/Deliveries/CodingStandardsAndChecks/`。）
+**当前任务：等待负责人提出下一个需求。**（最近完成：REQ-0003 CI 流水线与工程自动化脚本，级别 L，已于 2026-12-16 验收通过并归档 `ADR-0003`，交付记录见 `Work/Deliveries/CIPipelineAndAutomation/`；注：远端 GitHub Actions 首次运行待负责人授予 L3 权限提交推送后验证，分支保护 `ci-gate` 规则待负责人在 GitHub 设置中启用。）
 
 ## 2. 开始任何任务前
 
@@ -53,19 +53,37 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 
 ## 5. 文档索引
 
+<!-- DOC_INDEX:START -->
 | 文档 | 内容 | 什么时候读 |
 |---|---|---|
-| `Docs/Project/ProjectOverview.md` | 项目目标、引擎定位、交付形态、技术方向、阶段划分、完成标准、核心原则 | 首次接触项目时；评估需求或方案是否符合项目方向时 |
-| `Docs/Project/Scope.md` | 1.0 做什么、不做什么、后续方向、对未来功能的设计约束、范围变更流程 | 接到新需求时；设计 Renderer 或 RHI 时；发现可能需要额外功能时 |
-| `AI/Workflow.md` | 角色、任务分级、五阶段四关卡流程、审批边界、权限、失败处理、交叉评审、自我改进 | 开始任何任务前；判断操作是否需要审批时；任务失败时 |
-| `Docs/Standards/DocumentationRules.md` | 文档分类与权威性、目录、命名、元数据、状态、变更控制、更新机制、知识库规则 | 新建或修改任何文档时；引用知识库内容时 |
-| `AI/Templates/` | 需求卡、方案、ADR、实施计划、任务列表、测试计划、交付报告等模板 | 产出对应文档时 |
-| `AI/Roles/` | 调研员、实现者、审查者的职责和工作方式 | 承担对应角色时 |
-| `AI/Lessons.md` | AI 工作中发现的问题和经验 | 开始任务前浏览；发现规则缺陷或反复出错时记录 |
-| `Docs/Environment/EnvironmentRequirements.md` | 开发、构建、测试和 CI 所需的工具与版本要求 | 配置新机器时；新增或升级工具时；环境相关的构建或测试失败时 |
-| `Docs/Decisions/` | 已批准的技术决策（ADR） | 涉及架构、公共 API、第三方库的任何工作 |
+| `AI/Lessons.md` | 记录 AI 工作中发现的规则缺陷、反复出现的错误和改进建议，是研发体系自我改进的输入 | 开始任务前浏览；发现规则不清、模板缺项或反复出错时记录 |
+| `AI/Roles/Implementer.md` | 实现者角色的职责、工作步骤、产出要求和禁止事项 | 承担任务拆分、编码、构建、测试和交付工作时 |
+| `AI/Roles/Researcher.md` | 调研员角色的职责、工作步骤、产出要求和禁止事项 | 承担需求分析、技术调研或方案编写工作时 |
+| `AI/Roles/Reviewer.md` | 审查者角色的职责、审查清单和输出格式 | 审查方案或代码时 |
+| `AI/Templates/ADR.md` | 一句话说明决定了什么 | 涉及本决策相关的模块、接口或技术选型时 |
+| `AI/Templates/AutomatedTestReport.md` | 本功能实际执行的自动化测试及结果 | 验收本功能时；排查相关测试失败时 |
+| `AI/Templates/DevelopmentReport.md` | 本功能实际完成的内容、改动的文件、与方案的偏差，以及文档影响评估 | 验收本功能时；追溯本功能的实施过程时 |
+| `AI/Templates/FailureReport.md` | 自动修复达到上限或遇到必须停止的情况时，向负责人报告问题 | 负责人处理该问题时；之后遇到类似问题时 |
+| `AI/Templates/FeatureRequest.md` | 一句话说明需求 | 处理本需求及其方案、任务时 |
+| `AI/Templates/ImplementationPlan.md` | 一句话说明实施思路 | 实施本功能时；中断后恢复工作时 |
+| `AI/Templates/ManualTestGuide.md` | 负责人进行人工验收的步骤、预期结果和重点检查项 | 人工验收本功能时 |
+| `AI/Templates/Proposal.md` | 一句话说明方案要解决的问题和推荐结论 | 审批本方案时；实施对应任务时 |
+| `AI/Templates/TaskList.md` | 本功能的任务拆分、依赖和当前进度 | 实施本功能时；中断后恢复工作时 |
+| `AI/Templates/TestPlan.md` | 本功能的测试范围、测试用例和通过标准 | 编写或执行本功能的测试时 |
+| `AI/Templates/ThirdPartyEvaluation.md` | 评估是否引入某个第三方库，及其许可证、维护状况和替代品 | 审批引入该库时；升级或替换该库时 |
+| `AI/Workflow.md` | 定义人与 AI 的协作方式：角色、任务分级、五阶段四关卡流程、审批边界、权限等级、失败处理、交叉评审和自我改进 | 开始任何任务前；判断某项操作是否需要审批时；任务失败或需要升级处理时 |
+| `Docs/Decisions/ADR-0001-BuildAndDependencyManagement.md` | 确定采用仓库内 ThirdParty 归档（默认源码、经评估允许特定库用官方预编译包）、Ninja Multi-Config、Catch2 v3 及统一 CMake 工程与 SDK 导出规范 | 引入或升级任何第三方库时；修改 CMake 构建、预设、目录结构、编译选项或 SDK 导出逻辑时 |
+| `Docs/Decisions/ADR-0002-CodingStandardsAndChecks.md` | 确定 C++20 编码与命名规范（MJQ::<Module> 零缩进、enum class 防护、.h/.cpp）、E1 异常/RTTI 策略及词法拦截、PyPI 同版 23.1.4 工具链、.clang-tidy 分层规则与 CheckCode.py | 编写或审查 C++ 代码、配置 IDE 格式化/静态分析、修改 .clang-format/.clang-tidy 或升级 LLVM 检查工具时 |
+| `Docs/Decisions/ADR-0003-CIPipelineAndAutomation.md` | 确定采用单工作流 CI.yml（失败关闭 ci-gate、PR 2 组 / main 6 组矩阵、仅文档跳过 Windows）、CI 注入 sccache GHA 后端与 /Z7（实现替换 ADR-0001 actions/cache 写法）、3 个纯标准库 Python 脚本及 5 个锁 SHA 的 GitHub Action | 修改 GitHub Actions CI 工作流、构建矩阵、编译缓存、环境预检、文档检查或 AGENTS 文档索引生成逻辑时 |
+| `Docs/Environment/EnvironmentRequirements.md` | 定义开发、构建、测试和 CI 所需的工具与版本要求 | 配置新的开发机器时；新增或升级开发工具时；环境相关的构建或测试失败时 |
+| `Docs/Project/ProjectOverview.md` | 定义项目是什么、为什么做、目标、引擎定位、交付形态、技术方向、阶段划分、完成标准和核心原则 | 首次接触项目时；评估需求或方案是否符合项目方向时；涉及阶段划分或 1.0 完成标准时 |
+| `Docs/Project/Scope.md` | 规定引擎 1.0 做什么、不做什么、后续候选方向、对未来功能的设计约束，以及范围变更流程 | 接到新需求时；设计 Renderer 或 RHI 时；实现中发现可能需要额外功能时 |
+| `Docs/Standards/CodingStandards.md` | 规定 MJQEngine 的 C++20 排版格式、头文件组织、语言特性边界、异常与 RTTI 契约（E1）、动态 ABI 约束、Doxygen 注释及自动检查规则 | 编写、修改或审查任何 C++ 源码、头文件、测试或示例代码时 |
+| `Docs/Standards/DocumentationRules.md` | 规定所有文档的分类、目录、命名、元数据、状态、变更控制、更新机制，以及知识库的建设规则 | 新建、修改或归档任何文档时；判断某份文档是否具有约束力时；引用知识库内容时 |
+| `Docs/Standards/NamingConventions.md` | 规定 MJQEngine 的 C++ 标识符、宏、文件与 Python 脚本命名规则，以及与 clang-tidy readability-identifier-naming 的映射和豁免清单 | 编写、修改或审查任何 C++ 代码、新增头文件/源文件或维护 .clang-tidy 命名规则时 |
+<!-- DOC_INDEX:END -->
 
-本索引目前手工维护，阶段 1 起改为由脚本根据各文档头部的 `Summary` 和 `ReadWhen` 自动生成。
+本索引由 `Scripts/GenerateDocIndex.py` 根据 `Docs/` 与 `AI/` 下各文档头部的 `Summary` 和 `ReadWhen` 自动生成，请勿手工修改标记区块内的内容。
 
 ## 6. 构建与测试
 
@@ -83,4 +101,12 @@ ctest --preset test-debug
 
 ```powershell
 .venv\Scripts\python.exe Scripts/CheckCode.py --all --build-dir out/b/windows-msvc --config Debug
+```
+
+环境预检、文档检查与文档索引生成：
+
+```powershell
+.venv\Scripts\python.exe Scripts/CheckEnvironment.py
+.venv\Scripts\python.exe Scripts/CheckDocs.py
+.venv\Scripts\python.exe Scripts/GenerateDocIndex.py --check
 ```

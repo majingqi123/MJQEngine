@@ -5,7 +5,7 @@ ReadWhen: 配置新的开发机器时；新增或升级开发工具时；环境�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-14
+Updated: 2026-12-16
 Related: ../Project/ProjectOverview.md
 ---
 
@@ -49,7 +49,7 @@ Related: ../Project/ProjectOverview.md
 ## 4. 环境一致性
 
 - 本文档是环境要求的唯一来源。新增或升级工具时，先修改本文档并经批准。
-- 阶段 1 编写环境检查脚本，自动检查当前机器是否满足本文档的要求。
+- 环境检查脚本已落地为 `Scripts/CheckEnvironment.py`（本地运行检测 E01～E10，CI 通过 `--ci` 运行，详见 `ADR-0003`）。
 - 测试报告中记录实际使用的编译器、驱动等版本。
 
 ## 5. 审批记录
@@ -59,3 +59,4 @@ Related: ../Project/ProjectOverview.md
 | 2026-12-09 | 初版批准。E01～E11 全部确定；以 VS2022 17.14 为基准（不承诺兼容 VS2019）；CMake 最低 3.27；GitHub 仓库 `https://github.com/majingqi123/MJQEngine.git`。 |
 | 2026-12-14 | 依据已批准的 `ADR-0001` 更新第 2 节，确认依赖管理、Ninja Multi-Config 生成器与 Catch2 v3 选型结果，未新增额外必需安装工具（已随 REQ-0001 关卡 4 验收确认）。 |
 | 2026-12-15 | 依据已批准的 `ADR-0002` 更新 E07/E08，确定 `requirements.txt` 精确锁定 `clang-format==23.1.4` 与 `clang-tidy==23.1.4`（`.venv` 安装、IDE 指向与 `STL1000` 重评条件）。 |
+| 2026-12-16 | 依据已批准的 `ADR-0003` 更新第 4 节，记录环境预检脚本 `Scripts/CheckEnvironment.py` 已落地。 |

@@ -5,7 +5,7 @@ ReadWhen: 新建、修改或归档任何文档时；判断某份文档是否具�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-09
+Updated: 2026-12-16
 Related: ../Project/ProjectOverview.md, ../../AI/Workflow.md
 ---
 
@@ -301,15 +301,15 @@ SupersededBy:              # 可选，仅文档状态为 Superseded 时填写
 
 这些文档的存放位置在阶段 3 前通过 ADR 确定。
 
-## 12. 自动检查（阶段 1 建设）
+## 12. 自动检查（阶段 1 已落地）
 
-以下规则计划由脚本在 CI 中自动检查，而不只依赖人工和 AI 遵守：
+以下规则已由脚本在本地与 GitHub Actions CI（`.github/workflows/CI.yml`）中自动检查（详见 `ADR-0003`）：
 
-- 文档头部元数据是否完整（包括 `Summary`、`ReadWhen`），状态取值是否合法；
-- 编号文档的 `ID` 是否唯一，`Related` 中引用的 ID 是否存在；
-- 文件和目录命名是否符合第 3 节；
-- 文档中的相对链接是否有效；
-- 根据各文档头部自动生成 `AGENTS.md` 中的文档索引。
+- 文档头部元数据是否完整（包括 `Summary`、`ReadWhen`），状态取值是否按文档类型合法（`Scripts/CheckDocs.py`）；
+- 编号文档的 `ID` 是否唯一，`Related` 中引用的 ID 与相对路径是否存在（`Scripts/CheckDocs.py`）；
+- 文件和目录命名是否符合第 3 节（`Scripts/CheckDocs.py`）；
+- 文档中的相对链接是否有效且跨平台大小写一致（`Scripts/CheckDocs.py`）；
+- 根据 `Docs/` 与 `AI/` 下各文档头部自动生成并校验 `AGENTS.md` 中的文档索引（`Scripts/GenerateDocIndex.py`）。
 
 ## 13. 审批记录
 
@@ -320,3 +320,4 @@ SupersededBy:              # 可选，仅文档状态为 Superseded 时填写
 | 2026-12-09 | 第 4.1 节增加 `Level` 字段。 |
 | 2026-12-09 | 第 2、3 节补充第三方库评估与失败报告的路径及命名约定；第 4.1 节补充 `Supersedes` / `SupersededBy` 字段说明；第 4.2 节补充 `Work/` 下计划类、报告与评估类文档的 `Status` 取值；第 4.3 节区分规范/决策类、台账类与配套体系文档的审批记录要求。 |
 | 2026-12-15 | 随 `ADR-0002` 批准更新第 3 节对 `NamingConventions.md` 的引用（去除“待编写”标注）。 |
+| 2026-12-16 | 随 `ADR-0003` 批准更新第 12 节，标注文档检查与索引生成已由 `Scripts/CheckDocs.py`、`Scripts/GenerateDocIndex.py` 与 `.github/workflows/CI.yml` 落地。 |

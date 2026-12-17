@@ -8,7 +8,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 
 **当前阶段：阶段 1（架构与工程基础）。** 阶段 0（AI 研发体系建设与 REQ-0001 试运行）已完成，项目总纲、范围、研发流程、文档规范、环境要求、模板与 `ADR-0001` 均已批准；仓库已具备最小 CMake 工程骨架与 Catch2 单元测试验证（尚无正式引擎业务模块实现）。
 
-**当前任务：等待负责人提出下一个需求。**（最近完成：REQ-0003 CI 流水线与工程自动化脚本，级别 L，已于 2026-12-16 验收通过并归档 `ADR-0003`，交付记录见 `Work/Deliveries/CIPipelineAndAutomation/`；注：远端 GitHub Actions 首次运行待负责人授予 L3 权限提交推送后验证，分支保护 `ci-gate` 规则待负责人在 GitHub 设置中启用。）
+**当前任务：等待负责人提出下一个需求。**（最近完成：REQ-0004 配套工程规范与项目台账，级别 M，已于 2026-12-17 验收通过，4 份工程规范与 3 份项目台账均已设为 `Approved`，交付记录见 `Work/Deliveries/EngineeringDocsAndLedgers/`。）
 
 ## 2. 开始任何任务前
 
@@ -75,19 +75,26 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Decisions/ADR-0001-BuildAndDependencyManagement.md` | 确定采用仓库内 ThirdParty 归档（默认源码、经评估允许特定库用官方预编译包）、Ninja Multi-Config、Catch2 v3 及统一 CMake 工程与 SDK 导出规范 | 引入或升级任何第三方库时；修改 CMake 构建、预设、目录结构、编译选项或 SDK 导出逻辑时 |
 | `Docs/Decisions/ADR-0002-CodingStandardsAndChecks.md` | 确定 C++20 编码与命名规范（MJQ::<Module> 零缩进、enum class 防护、.h/.cpp）、E1 异常/RTTI 策略及词法拦截、PyPI 同版 23.1.4 工具链、.clang-tidy 分层规则与 CheckCode.py | 编写或审查 C++ 代码、配置 IDE 格式化/静态分析、修改 .clang-format/.clang-tidy 或升级 LLVM 检查工具时 |
 | `Docs/Decisions/ADR-0003-CIPipelineAndAutomation.md` | 确定采用单工作流 CI.yml（失败关闭 ci-gate、PR 2 组 / main 6 组矩阵、仅文档跳过 Windows）、CI 注入 sccache GHA 后端与 /Z7（实现替换 ADR-0001 actions/cache 写法）、3 个纯标准库 Python 脚本及 5 个锁 SHA 的 GitHub Action | 修改 GitHub Actions CI 工作流、构建矩阵、编译缓存、环境预检、文档检查或 AGENTS 文档索引生成逻辑时 |
+| `Docs/Environment/BuildAndRun.md` | 从零配置 MJQEngine 开发环境（VS 2022、Python .venv、IDE 格式化）、使用 CMakePresets 构建与测试、安装与 ConsumerTest 验证及外部调试入口挂载步骤 | 首次搭建开发环境、执行本地配置/编译/测试/安装、配置外部调试项目或排查常见构建问题时 |
 | `Docs/Environment/EnvironmentRequirements.md` | 定义开发、构建、测试和 CI 所需的工具与版本要求 | 配置新的开发机器时；新增或升级开发工具时；环境相关的构建或测试失败时 |
+| `Docs/Project/FeatureCapabilities.md` | 如实记录 MJQEngine 当前已验证的工程基础能力与尚未实现的 1.0 目标业务模块 | 评估当前引擎实际具备哪些功能、核对模块实现进度或避免误判已规划文档为已实现功能时 |
+| `Docs/Project/Glossary.md` | 统一 MJQEngine 文档中已使用的核心架构、构建、测试与 AI 研发体系术语定义及权威出处 | 撰写或阅读项目文档、确认专有名词统一叫法或新增术语时 |
 | `Docs/Project/ProjectOverview.md` | 定义项目是什么、为什么做、目标、引擎定位、交付形态、技术方向、阶段划分、完成标准和核心原则 | 首次接触项目时；评估需求或方案是否符合项目方向时；涉及阶段划分或 1.0 完成标准时 |
 | `Docs/Project/Scope.md` | 规定引擎 1.0 做什么、不做什么、后续候选方向、对未来功能的设计约束，以及范围变更流程 | 接到新需求时；设计 Renderer 或 RHI 时；实现中发现可能需要额外功能时 |
+| `Docs/Project/TechDebt.md` | 登记 MJQEngine 已识别的技术债务、遗留风险与阶段性待复核事项 | 验收后记录遗留问题、规划重构或阶段 3 打包前复核已知待办时 |
 | `Docs/Standards/CodingStandards.md` | 规定 MJQEngine 的 C++20 排版格式、头文件组织、语言特性边界、异常与 RTTI 契约（E1）、动态 ABI 约束、Doxygen 注释及自动检查规则 | 编写、修改或审查任何 C++ 源码、头文件、测试或示例代码时 |
 | `Docs/Standards/DocumentationRules.md` | 规定所有文档的分类、目录、命名、元数据、状态、变更控制、更新机制，以及知识库的建设规则 | 新建、修改或归档任何文档时；判断某份文档是否具有约束力时；引用知识库内容时 |
+| `Docs/Standards/GitWorkflow.md` | 规定 MJQEngine 的分支使用、英文提交信息、合并提交策略、L3 提交推送权限及与 GitHub Actions ci-gate 门禁的配合规则 | 准备创建分支、编写提交信息、发起 Pull Request 或配置分支保护时 |
 | `Docs/Standards/NamingConventions.md` | 规定 MJQEngine 的 C++ 标识符、宏、文件与 Python 脚本命名规则，以及与 clang-tidy readability-identifier-naming 的映射和豁免清单 | 编写、修改或审查任何 C++ 代码、新增头文件/源文件或维护 .clang-tidy 命名规则时 |
+| `Docs/Standards/ThirdPartyPolicy.md` | 规定 MJQEngine 引入、评估、裁剪、补丁管理及 CMake 隔离第三方开源库的流程与硬性约束 | 评估、引入、升级或替换任何第三方 C++ 库时 |
+| `Docs/Testing/TestingStrategy.md` | 定义 MJQEngine 当前的 Catch2 单元测试、ConsumerTest 端到端测试、阶段 2 渲染回归规划与人工验收边界 | 编写或组织测试用例、排查测试策略边界或规划阶段 2 渲染测试时 |
 <!-- DOC_INDEX:END -->
 
 本索引由 `Scripts/GenerateDocIndex.py` 根据 `Docs/` 与 `AI/` 下各文档头部的 `Summary` 和 `ReadWhen` 自动生成，请勿手工修改标记区块内的内容。
 
 ## 6. 构建与测试
 
-> 请在 Developer PowerShell for VS 2022（或已执行 `vcvars64.bat` 的终端）中执行；完整构建与运行说明将在阶段 1 补充至 `Docs/Environment/BuildAndRun.md`。
+> 请在 Developer PowerShell for VS 2022（或已执行 `vcvars64.bat` 的终端）中执行；完整搭建、安装、`ConsumerTest` 与调试说明见 `Docs/Environment/BuildAndRun.md`。
 
 ```powershell
 cmake --preset windows-msvc

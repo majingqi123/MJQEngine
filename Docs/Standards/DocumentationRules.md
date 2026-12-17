@@ -67,6 +67,7 @@ MJQEngine/
       ThirdPartyPolicy.md       第三方库引入规范
       GitWorkflow.md            分支、提交、PR 规范
     Testing/                  测试策略与规范（阶段 1 起补充）
+      TestingStrategy.md      测试层次、自动化测试与人工验收边界
     Environment/              环境与构建
       EnvironmentRequirements.md  环境需求清单
       BuildAndRun.md            配置、编译、运行、测试的完整步骤

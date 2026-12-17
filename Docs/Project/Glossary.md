@@ -1,0 +1,26 @@
+---
+Title: 术语表
+Summary: 统一 MJQEngine 文档中已使用的核心架构、构建、测试与 AI 研发体系术语定义及权威出处
+ReadWhen: 撰写或阅读项目文档、确认专有名词统一叫法或新增术语时
+Status: Approved
+Owner: MJQ
+Created: 2026-12-17
+Updated: 2026-12-17
+Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003
+---
+
+# MJQEngine 术语表
+
+> 本台账依据 [DocumentationRules.md](../Standards/DocumentationRules.md) 第 8 节维护：同一概念全项目使用同一叫法，专有名词保留英文原文。本表仅收录已在已批准文档中出现的概念并链接其权威出处，不在术语表内新增规范条款。
+
+| 术语 | 含义 | 权威出处 |
+|---|---|---|
+| **RHI**（Rendering Hardware Interface） | 自研现代显式风格图形 API 抽象层，1.0 先实现 OpenGL 后端，后续扩展 Vulkan 与 DirectX 12 | [ProjectOverview.md](ProjectOverview.md) |
+| **SDK** | 引擎最终对外交付形态之一，包含头文件、库文件、着色器与内置资源及 API 文档 | [ProjectOverview.md](ProjectOverview.md)、`ADR-0001` |
+| **Preset**（CMakePresets） | 通过根目录 `CMakePresets.json` 统一管理的 Configure / Build / Test 预设组合 | `ADR-0001`、[BuildAndRun.md](../Environment/BuildAndRun.md) |
+| **Static / Shared（单聚合动态库）** | 通过 `MJQ_BUILD_SHARED` 切换的两种链接形态；Shared 模式下内部模块以 `OBJECT` 库合成为单一 `MJQEngine.dll` | `ADR-0001` |
+| **ConsumerTest** | 位于 `Tests/ConsumerTest/` 的独立外部消费者测试工程，通过 `find_package(MJQEngine REQUIRED)` 验证安装后的 SDK | `ADR-0001`、[TestingStrategy.md](../Testing/TestingStrategy.md) |
+| **E1 策略** | 运行时源码（`Source/`）禁止使用 C++ 异常与 RTTI，通过规范约束 + `Scripts/CheckCode.py` 词法扫描 + `bugprone-exception-escape` 保障 | `ADR-0002`、[CodingStandards.md](../Standards/CodingStandards.md) |
+| **Front Matter** | Markdown 文件开头的 `---` 扁平键值元数据区块，包含 `Title`、`Summary`、`ReadWhen`、`Status` 等字段 | [DocumentationRules.md](../Standards/DocumentationRules.md) |
+| **`ci-gate`** | `.github/workflows/CI.yml` 中的失败关闭汇总门禁作业，作为 GitHub 分支保护建议配置的唯一 Required Status Check | `ADR-0003`、[GitWorkflow.md](../Standards/GitWorkflow.md) |
+| **L1 / L2 / L3 权限** | AI 研发体系的三级操作权限：L1 只读调研、L2 开发与测试（不含提交）、L3 集成（经同意后提交/推送/PR） | [Workflow.md](../../AI/Workflow.md) |

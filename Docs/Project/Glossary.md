@@ -6,7 +6,7 @@ Status: Approved
 Owner: MJQ
 Created: 2026-12-17
 Updated: 2026-12-17
-Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003
+Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004
 ---
 
 # MJQEngine 术语表
@@ -24,3 +24,7 @@ Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-
 | **Front Matter** | Markdown 文件开头的 `---` 扁平键值元数据区块，包含 `Title`、`Summary`、`ReadWhen`、`Status` 等字段 | [DocumentationRules.md](../Standards/DocumentationRules.md) |
 | **`ci-gate`** | `.github/workflows/CI.yml` 中的失败关闭汇总门禁作业，作为 GitHub 分支保护建议配置的唯一 Required Status Check | `ADR-0003`、[GitWorkflow.md](../Standards/GitWorkflow.md) |
 | **L1 / L2 / L3 权限** | AI 研发体系的三级操作权限：L1 只读调研、L2 开发与测试（不含提交）、L3 集成（经同意后提交/推送/PR） | [Workflow.md](../../AI/Workflow.md) |
+| **`EngineContext`** | 由 `Runtime` 独占持有的显式引擎上下文容器，用于聚合各模块实例并消除引擎对象图的隐式全局单例 | `ADR-0004`、[SystemArchitecture.md](../Architecture/SystemArchitecture.md) |
+| **`RenderSceneView`** | `Renderer` 定义的管线无关只读帧渲染快照，由 `Runtime` 每帧从 `Scene` 与 `Debug` 提取填充以实现逻辑与渲染隔离 | `ADR-0004`、[SystemArchitecture.md](../Architecture/SystemArchitecture.md) |
+| **`RenderPipeline`** | `Renderer` 的可切换渲染管线抽象接口（1.0 实现 `ForwardPipeline`，预留延迟管线扩展） | `ADR-0004`、[SystemArchitecture.md](../Architecture/SystemArchitecture.md) |
+| **`NativeWindowHandle`** | 定义于 `Core` 的纯 POD 原生窗口句柄结构体，用于解耦 `Platform` 窗口系统与 `RHI` 交换链表面创建 | `ADR-0004`、[SystemArchitecture.md](../Architecture/SystemArchitecture.md) |

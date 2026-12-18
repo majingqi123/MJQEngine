@@ -22,7 +22,7 @@ Related: REQ-0001, PROP-0001, ADR-0001
 |---|---|---|---|
 | 1 | 在 VS 2022 中选择“打开本地文件夹”打开 `e:\MJQEngine` | IDE 自动识别 `CMakePresets.json`，在“配置”下拉框出现 `Windows x64 MSVC (Static, Ninja Multi-Config)` 与 `Shared DLL` 两个预设，配置无报错完成 | 通过（2026-12-14 负责人实测确认） |
 | 2 | 在配置构型下拉框依次切换 `Debug`、`Release`、`RelWithDebInfo` 并点击“全部生成” | 无需重新创建构建目录即可切换构建，生成零警告通过 | 通过 |
-| 3 | 在“启动项”选择 `MJQMinimalApp.exe`，在 [EngineInfo.cpp](../../../Source/Core/Src/EngineInfo.cpp) 下断点后按 F5 | 命中断点并正常输出 `MJQEngine v0.1.0 \| C++=202002 \| Shared=...`；切换至 `Shared DLL` 预设后同样无需手动拷贝 DLL 即可 F5 运行 | 通过 |
+| 3 | 在“启动项”选择 `MJQMinimalApp.exe`，在 `Source/Core/Src/EngineInfo.cpp`（注：REQ-0006 中已整合替换为 [BuildInfo.cpp](../../../Source/Core/Src/BuildInfo.cpp)）下断点后按 F5 | 命中断点并正常输出 `MJQEngine v0.1.0 \| C++=202002 \| Shared=...`；切换至 `Shared DLL` 预设后同样无需手动拷贝 DLL 即可 F5 运行 | 通过 |
 | 4 | 打开 VS“测试资源管理器（Test Explorer）”并运行全部测试 | 能自动发现 Catch2 的 4 条测试用例并全部运行通过 | 通过 |
 | 5 | （可选）在根目录新建局部 `CMakeUserPresets.json`（已被 `.gitignore` 忽略）配置 `MJQ_EXTERNAL_APP_DIR` 指向任意本地测试工程 | 重配后外部工程可出现在启动项中并按 F5 联合步入 `Source/` 源码调试，且 `git status` 不显示 `CMakeUserPresets.json` | 可选项（按需使用） |
 

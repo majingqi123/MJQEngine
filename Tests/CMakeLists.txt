@@ -24,3 +24,23 @@ target_link_libraries(MJQSmokeTests
 
 catch_discover_tests(MJQSmokeTests)
 
+add_executable(MJQCoreTests
+    Core/AssertFormatLogTests.cpp
+    Core/MathTests.cpp
+    Core/MemoryTests.cpp
+    Core/TypesErrorHandleTests.cpp
+)
+
+set_target_properties(MJQCoreTests PROPERTIES
+    CXX_EXTENSIONS OFF
+)
+
+target_link_libraries(MJQCoreTests
+    PRIVATE
+        MJQ::Engine
+        Catch2::Catch2WithMain
+        "$<BUILD_INTERFACE:MJQBuildOptions>"
+)
+
+catch_discover_tests(MJQCoreTests)
+

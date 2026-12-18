@@ -89,12 +89,12 @@ private:
 
 ```cpp
 /**
- * @brief Returns basic build-verification metadata for the linked MJQEngine target.
- * @return Populated EngineBuildInfo value.
+ * @brief Returns build metadata for the linked MJQEngine target.
+ * @return Populated BuildInfo value.
  * @note Thread safety: Thread-safe; reads only compile-time constants.
  * @note Errors: Never fails; noexcept.
  */
-MJQ_ENGINE_API EngineBuildInfo GetEngineBuildInfo() noexcept;
+MJQ_ENGINE_API BuildInfo GetBuildInfo() noexcept;
 ```
 
 ## 7. 自动检查与豁免
@@ -114,3 +114,4 @@ MJQ_ENGINE_API EngineBuildInfo GetEngineBuildInfo() noexcept;
 | 日期 | 内容 |
 |---|---|
 | 2026-12-15 | 初版批准（随 REQ-0002 / PROP-0002 / ADR-0002 生效）。 |
+| 2026-12-18 | 同步更新第 6 节 Doxygen 示例为 `BuildInfo` / `GetBuildInfo()`（随 REQ-0006 / PROP-0006 关卡 2 批准）。 |

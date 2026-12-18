@@ -5,8 +5,8 @@ ReadWhen: 评估当前引擎实际具备哪些功能、核对模块实现进度�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-17
-Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003
+Updated: 2026-12-18
+Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005
 ---
 
 # MJQEngine 功能实现现状
@@ -20,19 +20,19 @@ Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/Docume
 | 类别 | 已验证能力 | 证据 / 来源 |
 |---|---|---|
 | 构建与工程骨架 | `Ninja Multi-Config` 预设（`windows-msvc` 静态 / `windows-msvc-shared` 单聚合动态库，`Debug`/`Release`/`RelWithDebInfo`） | `ADR-0001`、`CMakePresets.json` |
-| 占位核心与导出 | 占位目标 `MJQ::Core` 与聚合入口 `MJQ::Engine`（`EngineInfo.h` 提供 `GetEngineBuildInfo()` / `GetEngineName()`），**仅用于验证 C++20、导出宏、Static/Shared 切换与安装链路** | `Source/CMakeLists.txt`、`Source/Core/Include/MJQ/Core/EngineInfo.h` |
+| 构建信息与导出 | `MJQ::Core` 整合提供 `BuildInfo.h`（`GetBuildInfo()`、`GetEngineName()`、`GetEngineVersionString()`）及聚合入口 `MJQ::Engine` | `Source/CMakeLists.txt`、`Source/Core/Include/MJQ/Core/BuildInfo.h` |
 | 单元测试与消费测试 | `Catch2 v3.16.1` 烟雾测试（`Tests/SmokeTests.cpp`）与安装后独立 `find_package(MJQEngine)` 消费测试（`Tests/ConsumerTest`） | `ADR-0001`、REQ-0001/0002/0003 交付报告 |
 | 代码质量门禁 | `.clang-format`、`.clang-tidy`、`Scripts/CheckCode.py`（格式、E1 异常/RTTI 词法拦截、单构型过滤 `compile_commands.json` 静态分析） | `ADR-0002`、`Scripts/CheckCode.py` |
 | CI 与工程自动化 | GitHub Actions 单工作流 `.github/workflows/CI.yml`（`changes`、`docs-check`、`code-check`、分层 `build-test`、`sccache` GHA 后端、失败关闭 `ci-gate`）及 `CheckEnvironment.py`、`CheckDocs.py`、`GenerateDocIndex.py` | `ADR-0003`、REQ-0003 交付报告 |
 
-## 2. 未实现的 1.0 目标能力
+## 2. 1.0 目标模块实现进度
 
-[Scope.md](Scope.md) 第 2 节规划的以下 9 项 1.0 目标能力目前**全部未实现**（现有占位 `MJQ::Core` 仅用于工程骨架验证，**不是**下表中的 Core 业务能力）：
+[Scope.md](Scope.md) 第 2 节规划的 9 项 1.0 目标能力当前实现进度如下：
 
 | 模块 | 1.0 规划内容（`Scope.md` §2） | 当前状态 |
 |---|---|---|
 | Platform | 窗口（GLFW）、输入（键盘、鼠标）、时间、文件系统 | **未实现** |
-| Core | 日志、断言、内存管理、数学库、基础容器与工具、错误处理 | **未实现**（仅含工程骨架占位 `EngineInfo`） |
+| Core | 日志、断言、内存管理、数学库、基础容器与工具、错误处理 | **已实现**（2026-12-18 REQ-0006 验收通过，`ADR-0005`、`Core.md`） |
 | RHI | 图形 API 抽象层 + OpenGL 后端 | **未实现** |
 | Renderer | 前向渲染管线、相机、网格、材质、纹理、着色器管理、天空盒、基础光照 | **未实现** |
 | Resource | 资源加载、缓存、生命周期管理（模型/图片格式） | **未实现** |

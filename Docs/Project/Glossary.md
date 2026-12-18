@@ -5,8 +5,8 @@ ReadWhen: 撰写或阅读项目文档、确认专有名词统一叫法或新增�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-17
-Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004
+Updated: 2026-12-18
+Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005
 ---
 
 # MJQEngine 术语表
@@ -28,3 +28,7 @@ Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../A
 | **`RenderSceneView`** | `Renderer` 定义的管线无关只读帧渲染快照，由 `Runtime` 每帧从 `Scene` 与 `Debug` 提取填充以实现逻辑与渲染隔离 | `ADR-0004`、[SystemArchitecture.md](../Architecture/SystemArchitecture.md) |
 | **`RenderPipeline`** | `Renderer` 的可切换渲染管线抽象接口（1.0 实现 `ForwardPipeline`，预留延迟管线扩展） | `ADR-0004`、[SystemArchitecture.md](../Architecture/SystemArchitecture.md) |
 | **`NativeWindowHandle`** | 定义于 `Core` 的纯 POD 原生窗口句柄结构体，用于解耦 `Platform` 窗口系统与 `RHI` 交换链表面创建 | `ADR-0004`、[SystemArchitecture.md](../Architecture/SystemArchitecture.md) |
+| **`ClipDepthMode`** | 定义于 `Core::Math` 的投影裁剪空间深度模式枚举（`ZeroToOne`、`ReversedZeroToOne`、`MinusOneToOne`），用于兼容不同图形后端 | `ADR-0005`、[Core.md](../Architecture/Modules/Core.md) |
+| **Reversed-Z** | 将近平面映射到深度 `1.0`、远平面映射到 `0.0`（`[1, 0]`）的深度映射策略，利用浮点在 `0` 附近的高精度消除远距离 Z-fighting | `ADR-0005`、[Core.md](../Architecture/Modules/Core.md) |
+| **`Result<T>`** | 定义于 `Core` 的无异常返回值容器，在 E1 策略下通过值语义传递结果或纯 POD `Error` | `ADR-0005`、[Core.md](../Architecture/Modules/Core.md) |
+| **`Handle<Tag>`** | 定义于 `Core` 的强类型世代句柄模板（默认 64 位：低 32 位索引 + 高 32 位世代，`0` 为无效值） | `ADR-0005`、[Core.md](../Architecture/Modules/Core.md) |

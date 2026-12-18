@@ -4,11 +4,32 @@ include(GenerateExportHeader)
 set(CMAKE_DEBUG_POSTFIX "d")
 
 set(_mjq_core_headers
-    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/EngineInfo.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Assert.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/BuildInfo.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Core.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Error.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Format.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Handle.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Log.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Math/Geometry.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Math/Math.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Math/MathCommon.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Math/Matrix.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Math/Quaternion.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Math/Vector.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Memory.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/NativeWindowHandle.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Result.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Include/MJQ/Core/Types.h"
 )
 
 set(_mjq_core_sources
-    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/EngineInfo.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/Assert.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/BuildInfo.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/Error.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/Log.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/Math/MathCheck.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/Memory.cpp"
 )
 
 set(_mjq_generated_include_dir "${PROJECT_BINARY_DIR}/GeneratedInclude")
@@ -36,7 +57,6 @@ if(MJQ_BUILD_SHARED)
     target_link_libraries(MJQCore
         PRIVATE
             "$<BUILD_INTERFACE:MJQBuildOptions>"
-            "$<BUILD_INTERFACE:MJQPlatformOptions>"
     )
 
     add_library(MJQEngine SHARED)
@@ -89,7 +109,6 @@ else()
     target_link_libraries(MJQCore
         PRIVATE
             "$<BUILD_INTERFACE:MJQBuildOptions>"
-            "$<BUILD_INTERFACE:MJQPlatformOptions>"
     )
 
     generate_export_header(MJQCore

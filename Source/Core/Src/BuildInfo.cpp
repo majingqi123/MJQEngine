@@ -1,11 +1,10 @@
-#include <MJQ/Core/EngineInfo.h>
+#include <MJQ/Core/BuildInfo.h>
 
 namespace MJQ::Core
 {
-EngineBuildInfo GetEngineBuildInfo() noexcept
+BuildInfo GetBuildInfo() noexcept
 {
-    // Verify /Zc:__cplusplus and UTF-8 source compilation (中文注释编码验证).
-    return EngineBuildInfo{
+    return BuildInfo{
         .majorVersion = 0,
         .minorVersion = 1,
         .patchVersion = 0,
@@ -21,5 +20,10 @@ EngineBuildInfo GetEngineBuildInfo() noexcept
 const char* GetEngineName() noexcept
 {
     return "MJQEngine";
+}
+
+const char* GetEngineVersionString() noexcept
+{
+    return "0.1.0";
 }
 } // namespace MJQ::Core

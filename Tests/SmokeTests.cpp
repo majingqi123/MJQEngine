@@ -1,4 +1,4 @@
-#include <MJQ/Core/EngineInfo.h>
+#include <MJQ/Core/BuildInfo.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -23,9 +23,10 @@ template <Arithmetic T> constexpr T AddValues(T a, T b) noexcept
 
 TEST_CASE("Engine build metadata matches C++20 and linkage mode", "[core][build]")
 {
-    const auto info = MJQ::Core::GetEngineBuildInfo();
+    const auto info = MJQ::Core::GetBuildInfo();
 
     REQUIRE(std::strcmp(MJQ::Core::GetEngineName(), "MJQEngine") == 0);
+    REQUIRE(std::strcmp(MJQ::Core::GetEngineVersionString(), "0.1.0") == 0);
     REQUIRE(info.majorVersion == 0U);
     REQUIRE(info.minorVersion == 1U);
     REQUIRE(info.patchVersion == 0U);
@@ -59,7 +60,7 @@ TEST_CASE("Multi-threaded CHECK assertions follow ADR-0001 rules", "[threading]"
         workers.emplace_back(
             [index]()
             {
-                const auto info = MJQ::Core::GetEngineBuildInfo();
+                const auto info = MJQ::Core::GetBuildInfo();
                 CHECK(info.cppStandard >= 202002L);
                 CHECK(AddValues(index, 1) == index + 1);
             });

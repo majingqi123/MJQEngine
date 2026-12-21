@@ -11,7 +11,7 @@ Related: PROP-xxxx
 
 # 库名称 第三方库评估
 
-> 本评估作为方案的附件，随方案一起审批；存放于 `Work/Proposals/PROP-xxxx-ThirdParty-<Lib>.md`。
+> 本评估作为方案的附件，随方案一起审批；存放于 `Work/Proposals/PROP-xxxx-ThirdParty-<Lib>.md`，接入要求详见 `Docs/Standards/ThirdPartyPolicy.md`。
 
 ## 1. 用途
 
@@ -22,7 +22,7 @@ Related: PROP-xxxx
 | 项目 | 内容 |
 |---|---|
 | 名称与仓库地址 | |
-| 建议版本 | |
+| 建议版本（官方实核 Tag / Commit SHA / 归档 SHA-256） | |
 | 许可证 | |
 | 语言与标准 | 例如 C++17 |
 | 体积 | 源码规模或编译后大小 |

@@ -5,8 +5,8 @@ ReadWhen: 撰写或阅读项目文档、确认专有名词统一叫法或新增�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-18
-Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005
+Updated: 2026-12-22
+Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006
 ---
 
 # MJQEngine 术语表
@@ -32,3 +32,7 @@ Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../A
 | **Reversed-Z** | 将近平面映射到深度 `1.0`、远平面映射到 `0.0`（`[1, 0]`）的深度映射策略，利用浮点在 `0` 附近的高精度消除远距离 Z-fighting | `ADR-0005`、[Core.md](../Architecture/Modules/Core.md) |
 | **`Result<T>`** | 定义于 `Core` 的无异常返回值容器，在 E1 策略下通过值语义传递结果或纯 POD `Error` | `ADR-0005`、[Core.md](../Architecture/Modules/Core.md) |
 | **`Handle<Tag>`** | 定义于 `Core` 的强类型世代句柄模板（默认 64 位：低 32 位索引 + 高 32 位世代，`0` 为无效值） | `ADR-0005`、[Core.md](../Architecture/Modules/Core.md) |
+| **`PlatformSystem`** | `Platform` 模块的显式平台子系统生命周期宿主，独占管理底层窗口后端初始化、事件泵（`PollEvents`）与逆序销毁 | `ADR-0006`、[Platform.md](../Architecture/Modules/Platform.md) |
+| **`InputState`** | 附着于 `Window` 的帧级双态输入快照，提供 121 项引擎自有 `KeyCode`、鼠标按键、光标位移与滚轮轮询查询 | `ADR-0006`、[Platform.md](../Architecture/Modules/Platform.md) |
+| **`FrameTimer`** | 定义于 `Platform` 的独立单调帧计时器，跟踪原始与上限钳制后的帧间隔（`deltaSeconds`）、累计运行时间与帧序号 | `ADR-0006`、[Platform.md](../Architecture/Modules/Platform.md) |
+| **`ByteBuffer` / `Utf8String`** | 定义于 `Platform` 的自持 `Core::Allocator*` 移动独占字节与 UTF-8 字符串缓冲区，用于跨 DLL ABI 安全返回动态内容 | `ADR-0006`、[Platform.md](../Architecture/Modules/Platform.md) |

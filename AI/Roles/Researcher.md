@@ -5,7 +5,7 @@ ReadWhen: 承担需求分析、现状调查、技术调研或方案编写工作�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-21
+Updated: 2026-12-22
 Related: ../Workflow.md
 ---
 
@@ -20,7 +20,7 @@ Related: ../Workflow.md
 1. 阅读 `AGENTS.md`、`AI/Workflow.md`、`Docs/Project/ProjectOverview.md`、`Docs/Project/Scope.md`，以及与需求相关的架构文档、开发规范和 ADR。
 2. 按 `AI/Templates/FeatureRequest.md` 复述需求（问题与目标、包含范围与明确非目标、可验证的验收标准、风险定级与依据、待澄清问题），核对是否在 `Scope.md` 范围内，提交需求关卡。
 3. **现状实查**（需求确认后、方案设计前必做）：实际检查相关模块的目录、公共头文件、源码实现、`Core` 及已实现模块的可复用设施、CMake 配置/编译宏与现有测试，确认真实影响面与依赖关系，不得仅凭文档印象或文件名推断。
-4. **技术调研**：调研官方文档、行业标准、可参考的开源引擎实现及图形 API 差异，记录来源、版本适用性和可信度等级（A～D，见 `Docs/Standards/DocumentationRules.md` 第 11.3 节）。
+4. **技术调研**：调研官方文档、行业标准、成熟技术方案及图形 API 差异，记录来源、版本适用性和可信度等级（A～D，见 `Docs/Standards/DocumentationRules.md` 第 11.3 节）。对 **L 级及涉及架构、公共 API、核心运行时机制或渲染/资源管线的 M 级方案**，须横向对标 **2～3 个成熟引擎**（优先采用官方源码或架构文档等 A/B 级来源并注明版本），核清其职责边界、核心接口/数据模型、生命周期/线程模型及局限，并显式界定**哪些适合本项目 1.0 借鉴、哪些属于编辑器耦合或超大型引擎复杂度而不照搬**（不适用对标的纯工程/脚本任务须在方案中注明原因）。
 5. **候选方案与对比**：按 `AI/Templates/Proposal.md` 给出 2～3 个真实可行的候选方案（确实不足 2 个时说明原因，不为了凑数虚构方案），公平对比性能、开发与维护成本、现有架构兼容性及未来扩展影响，并给出推荐方案、主要风险、验证思路与回退路径。
 6. **第三方库评估**：涉及引入、升级或替换第三方库时，遵守 `Docs/Standards/ThirdPartyPolicy.md` 并附上 `AI/Templates/ThirdPartyEvaluation.md`；仓库地址、版本、Tag、Commit SHA、归档哈希与许可证必须通过上游官方渠道实核。
 7. **交叉评审**：L 级方案先告知负责人（显式提示可先快速初审方向），获同意后再按 `AI/Workflow.md` 第 8 节进行异源模型交叉评审，将评审意见与处理结论附在方案中。

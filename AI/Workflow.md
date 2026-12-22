@@ -5,7 +5,7 @@ ReadWhen: 开始任何任务前；判断某项操作是否需要审批时；任�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-21
+Updated: 2026-12-22
 Related: ../Docs/Project/ProjectOverview.md, ../Docs/Project/Scope.md, ../Docs/Standards/DocumentationRules.md, ../Docs/Testing/TestingStrategy.md
 ---
 
@@ -92,7 +92,7 @@ flowchart TD
 
 - **AI 工作**：
   1. **现状实查**：检查实际源码、公共头文件、CMake 配置和已实现模块（如 `Core`），确认受影响模块、调用链与可复用设施；关键判断区分**事实（Fact）**、**推断（Inference）**与**建议（Recommendation）**。
-  2. **技术调研**：调研官方文档、业界做法、可参考的开源实现、各图形 API 的差异等，记录来源与可信度等级。
+  2. **技术调研**：调研官方规范与成熟技术方案、各图形 API 差异等，记录来源与可信度等级。对于 **L 级及涉及模块架构、公共 API、核心运行时机制或渲染/资源管线的 M 级方案**，必须同步横向对标 **2～3 个成熟引擎**（如综合运行时对标 Godot 4 / Unity，现代 RHI 与渲染对标 Google Filament / bgfx / Diligent / Wicked Engine，工业级边界参照 Unreal Engine 5 / O3DE 等，按主题选取），明确借鉴点与不照搬边界；纯工程脚本、CI 配置或 S 级局部修改可豁免。
   3. **候选方案对比**：提出 2～3 个真实可行的候选方案（确实不足 2 个时说明原因，不虚构凑数），公平对比性能、开发成本、维护成本、与现有架构的兼容性、对后续扩展（如 Vulkan/DX12、延迟渲染、多线程渲染）的影响，并写出每个方案的真实缺点。
   4. **推荐与决策点**：给出推荐方案、理由、主要风险与回退思路，明确列出需要负责人决定的具体问题。
 - **产出**：`Work/Proposals/PROP-xxxx-<Name>.md`（涉及引入、升级或替换第三方库时，另附 `Work/Proposals/PROP-xxxx-ThirdParty-<Lib>.md`）。
@@ -261,3 +261,4 @@ flowchart TD
 | 2026-12-09 | 验收通过后必须更新 `AGENTS.md` 的“当前任务”，下一件任务由负责人决定。取消 L2 的自行本地提交；提交和推送前必须征得负责人同意，同一批相关改动合并为一次提交。 |
 | 2026-12-16 | 第 8 节补充交叉评审前先提示负责人初审方向，以及跨会话使用临时中转文件 `Work/Proposals/.CrossReview-<PROP>.md` 传递提示词与结果的约定（解决 `L0001`、`L0002`、`L0005`）；同步批准 `Implementer.md` 外部依赖/SHA 实核约束（解决 `L0003`、`L0006`）。 |
 | 2026-12-21 | 完善研发工作流与角色体系：补充风险定级红线、现状实查与事实/推断/建议区分、实施前工作区保护、方案偏离分级处理、同一根因修复计数及已落地自动化门禁对齐；阶段 4 明确 M/L 级须按 `Reviewer.md` 七维度标准执行独立上下文代码审查与最多 3 轮整改闭环（L 级核心模块可按需启用异源交叉代码审查）；同步更新 `Researcher.md`、`Implementer.md`、`Reviewer.md` 及四个配套模板。 |
+| 2026-12-22 | 强化阶段 2 技术调研的成熟引擎横向对标要求：明确 L 级与核心 M 级方案除通用成熟方案外须对标 2～3 个成熟引擎并界定借鉴点与不照搬边界；同步更新 `Researcher.md`、`Reviewer.md` 与 `Proposal.md` 模板。 |

@@ -1,7 +1,9 @@
 #include <MJQ/Core/BuildInfo.h>
+#include <MJQ/Platform/Platform.h>
 
 #include <cstring>
 #include <iostream>
+#include <string_view>
 
 int main()
 {
@@ -14,6 +16,34 @@ int main()
     {
         return 2;
     }
+
+    const std::uint64_t ts = MJQ::Platform::Clock::GetMonotonicNanoseconds();
+    if (ts == 0U)
+    {
+        return 3;
+    }
+
+    auto normResult = MJQ::Platform::FileSystem::NormalizePath("A/B/../C/Shader.glsl");
+    if (normResult.HasError() || std::string_view{normResult.Value().CStr()} != "A/C/Shader.glsl")
+    {
+        return 4;
+    }
+
+    auto sysResult = MJQ::Platform::PlatformSystem::Create({.backend = MJQ::Platform::PlatformBackend::Null});
+    if (sysResult.HasError())
+    {
+        return 5;
+    }
+    MJQ::Platform::PlatformSystem system = std::move(sysResult.Value());
+
+    auto winResult =
+        MJQ::Platform::Window::Create(system, {.title = "Consumer", .width = 160U, .height = 120U, .visible = false});
+    if (winResult.HasError())
+    {
+        return 6;
+    }
+    system.PollEvents();
+
     std::cout << "ConsumerTest OK | Shared=" << (info.isSharedBuild ? "ON" : "OFF") << '\n';
     return 0;
 }

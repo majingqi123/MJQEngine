@@ -5,8 +5,8 @@ ReadWhen: 评估当前引擎实际具备哪些功能、核对模块实现进度�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-18
-Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005
+Updated: 2026-12-22
+Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006
 ---
 
 # MJQEngine 功能实现现状
@@ -31,7 +31,7 @@ Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/Docume
 
 | 模块 | 1.0 规划内容（`Scope.md` §2） | 当前状态 |
 |---|---|---|
-| Platform | 窗口（GLFW）、输入（键盘、鼠标）、时间、文件系统 | **未实现** |
+| Platform | 窗口（GLFW）、输入（键盘、鼠标）、时间、文件系统 | **已实现**（2026-12-22 REQ-0007 验收通过，`ADR-0006`、`Platform.md`） |
 | Core | 日志、断言、内存管理、数学库、基础容器与工具、错误处理 | **已实现**（2026-12-18 REQ-0006 验收通过，`ADR-0005`、`Core.md`） |
 | RHI | 图形 API 抽象层 + OpenGL 后端 | **未实现** |
 | Renderer | 前向渲染管线、相机、网格、材质、纹理、着色器管理、天空盒、基础光照 | **未实现** |

@@ -1,0 +1,438 @@
+#pragma once
+
+#include <MJQ/Core/Memory.h>
+#include <MJQ/Core/Result.h>
+#include <MJQ/EngineExport.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string_view>
+
+namespace MJQ::Platform
+{
+/**
+ * @brief Non-copyable, move-only binary buffer safe across MJQEngine DLL boundaries.
+ *
+ * Allocates m_size + 1 bytes when non-empty and stores a trailing '\0' sentinel so AsCString() is always safe.
+ * Empty buffers perform zero heap allocations and store nullptr with m_capacity == 0.
+ *
+ * @note Thread safety: Individual instances are not synchronized for concurrent mutation.
+ */
+class MJQ_ENGINE_API ByteBuffer
+{
+public:
+    static constexpr std::size_t kAlignment = alignof(std::max_align_t);
+
+    /**
+     * @brief Constructs an empty ByteBuffer with no allocation.
+     * @note Errors: Never fails; noexcept.
+     */
+    ByteBuffer() noexcept = default;
+
+    /**
+     * @brief Releases owned storage back to its recorded allocator if non-empty.
+     * @note Errors: Never fails; noexcept.
+     */
+    ~ByteBuffer() noexcept;
+
+    ByteBuffer(const ByteBuffer&) = delete;
+    ByteBuffer& operator=(const ByteBuffer&) = delete;
+
+    /**
+     * @brief Move-constructs from another ByteBuffer, leaving other empty.
+     * @param other Source buffer.
+     * @note Errors: Never fails; noexcept.
+     */
+    ByteBuffer(ByteBuffer&& other) noexcept;
+
+    /**
+     * @brief Move-assigns from another ByteBuffer, releasing previous storage first.
+     * @param other Source buffer.
+     * @return Reference to *this.
+     * @note Errors: Never fails; noexcept.
+     */
+    ByteBuffer& operator=(ByteBuffer&& other) noexcept;
+
+    /**
+     * @brief Allocates a ByteBuffer with logical sizeBytes (plus 1 sentinel '\0' byte when sizeBytes > 0).
+     * @param sizeBytes Logical byte count (excluding trailing sentinel).
+     * @param allocator Non-owning allocator (nullptr uses the stateless default Core::SystemAllocator).
+     * @return Populated ByteBuffer, or Core::Error on invalid size or out-of-memory.
+     * @pre If allocator is non-null, it must outlive the returned ByteBuffer.
+     * @note Errors: Returns FileTooLarge or OutOfMemory; noexcept.
+     */
+    static Core::Result<ByteBuffer> Allocate(std::size_t sizeBytes, Core::Allocator* allocator = nullptr) noexcept;
+
+    /**
+     * @brief Copies a byte span into a newly allocated ByteBuffer.
+     * @param data Source bytes (valid only during this synchronous call).
+     * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+     * @return Populated ByteBuffer, or Core::Error on failure.
+     * @note Errors: Returns FileTooLarge or OutOfMemory; noexcept.
+     */
+    static Core::Result<ByteBuffer> FromBytes(std::span<const std::byte> data,
+                                              Core::Allocator* allocator = nullptr) noexcept;
+
+    /**
+     * @brief Releases owned storage and resets this buffer to empty.
+     * @note Errors: Never fails; noexcept.
+     */
+    void Clear() noexcept;
+
+    /**
+     * @brief Returns a pointer to mutable bytes (nullptr when empty).
+     * @return Mutable data pointer.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] std::byte* Data() noexcept;
+
+    /**
+     * @brief Returns a pointer to immutable bytes (nullptr when empty).
+     * @return Immutable data pointer.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] const std::byte* Data() const noexcept;
+
+    /**
+     * @brief Returns a non-null null-terminated C string view of the buffer bytes ("" when empty).
+     * @return Non-null pointer to null-terminated characters.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] const char* AsCString() const noexcept;
+
+    /**
+     * @brief Returns logical byte count excluding the trailing sentinel byte.
+     * @return Logical size in bytes.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] std::size_t Size() const noexcept;
+
+    /**
+     * @brief Returns allocated capacity in bytes (0 when empty, otherwise Size() + 1).
+     * @return Capacity in bytes.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] std::size_t Capacity() const noexcept;
+
+    /**
+     * @brief Checks whether logical size is zero.
+     * @return True if empty.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] bool IsEmpty() const noexcept;
+
+private:
+    std::byte* m_data = nullptr;
+    std::size_t m_size = 0U;
+    std::size_t m_capacity = 0U;
+    Core::Allocator* m_allocator = nullptr;
+};
+
+/**
+ * @brief Non-copyable, move-only UTF-8 string safe across MJQEngine DLL boundaries.
+ *
+ * Allocates m_size + 1 bytes when non-empty and stores a trailing '\0'.
+ * Empty strings perform zero heap allocations and return static "" from Data()/CStr().
+ *
+ * @note Thread safety: Individual instances are not synchronized for concurrent mutation.
+ */
+class MJQ_ENGINE_API Utf8String
+{
+public:
+    static constexpr std::size_t kAlignment = alignof(std::max_align_t);
+
+    /**
+     * @brief Constructs an empty Utf8String with no allocation.
+     * @note Errors: Never fails; noexcept.
+     */
+    Utf8String() noexcept = default;
+
+    /**
+     * @brief Releases owned storage back to its recorded allocator if non-empty.
+     * @note Errors: Never fails; noexcept.
+     */
+    ~Utf8String() noexcept;
+
+    Utf8String(const Utf8String&) = delete;
+    Utf8String& operator=(const Utf8String&) = delete;
+
+    /**
+     * @brief Move-constructs from another Utf8String, leaving other empty.
+     * @param other Source string.
+     * @note Errors: Never fails; noexcept.
+     */
+    Utf8String(Utf8String&& other) noexcept;
+
+    /**
+     * @brief Move-assigns from another Utf8String, releasing previous storage first.
+     * @param other Source string.
+     * @return Reference to *this.
+     * @note Errors: Never fails; noexcept.
+     */
+    Utf8String& operator=(Utf8String&& other) noexcept;
+
+    /**
+     * @brief Validates UTF-8 and copies text into a new Utf8String.
+     * @param text Source UTF-8 view (valid only during this synchronous call).
+     * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+     * @return Populated Utf8String, or Core::Error on invalid UTF-8 or out-of-memory.
+     * @pre If allocator is non-null, it must outlive the returned Utf8String.
+     * @note Errors: Returns InvalidUtf8Path, FileTooLarge, or OutOfMemory; noexcept.
+     */
+    static Core::Result<Utf8String> FromView(std::string_view text, Core::Allocator* allocator = nullptr) noexcept;
+
+    /**
+     * @brief Creates an independent copy of this string using the specified allocator.
+     * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+     * @return Cloned Utf8String, or Core::Error on failure.
+     * @note Errors: Returns OutOfMemory on allocation failure; noexcept.
+     */
+    Core::Result<Utf8String> Clone(Core::Allocator* allocator = nullptr) const noexcept;
+
+    /**
+     * @brief Releases owned storage and resets this string to empty.
+     * @note Errors: Never fails; noexcept.
+     */
+    void Clear() noexcept;
+
+    /**
+     * @brief Returns a non-null null-terminated UTF-8 pointer ("" when empty).
+     * @return Non-null UTF-8 C string.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] const char* CStr() const noexcept;
+
+    /**
+     * @brief Returns a non-null null-terminated UTF-8 pointer ("" when empty).
+     * @return Non-null UTF-8 C string.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] const char* Data() const noexcept;
+
+    /**
+     * @brief Returns logical byte length excluding the trailing '\0'.
+     * @return Length in UTF-8 bytes.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] std::size_t Size() const noexcept;
+
+    /**
+     * @brief Returns allocated capacity in bytes (0 when empty, otherwise Size() + 1).
+     * @return Capacity in bytes.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] std::size_t Capacity() const noexcept;
+
+    /**
+     * @brief Checks whether logical length is zero.
+     * @return True if empty.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] bool IsEmpty() const noexcept;
+
+private:
+    char* m_data = nullptr;
+    std::size_t m_size = 0U;
+    std::size_t m_capacity = 0U;
+    Core::Allocator* m_allocator = nullptr;
+};
+
+/**
+ * @brief Pure POD file metadata returned by FileSystem::QueryFileStat.
+ */
+struct FileStat
+{
+    bool exists = false;
+    bool isDirectory = false;
+    std::uint64_t sizeBytes = 0U;
+    std::uint64_t modifiedTimeNs = 0U;
+};
+
+namespace FileSystem
+{
+/**
+ * @brief Queries metadata for a UTF-8 path.
+ * @param path UTF-8 path (valid during this synchronous call).
+ * @return Populated FileStat, or Core::Error on invalid path, missing target, or I/O error.
+ * @note Thread safety: Thread-safe; stateless OS query.
+ * @note Errors: Returns InvalidArgument, InvalidUtf8Path, NotFound, AccessDenied, or IoFailure; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<FileStat> QueryFileStat(std::string_view path) noexcept;
+
+/**
+ * @brief Checks whether a path exists (returns false on any error including invalid UTF-8 or access denial).
+ * @param path UTF-8 path.
+ * @return True if the path exists.
+ * @note Thread safety: Thread-safe.
+ * @note Errors: Never fails; use QueryFileStat for exact error codes.
+ */
+[[nodiscard]] MJQ_ENGINE_API bool Exists(std::string_view path) noexcept;
+
+/**
+ * @brief Checks whether a path refers to a regular (non-directory) file (returns false on any error).
+ * @param path UTF-8 path.
+ * @return True if the path exists and is not a directory.
+ * @note Thread safety: Thread-safe.
+ * @note Errors: Never fails; use QueryFileStat for exact error codes.
+ */
+[[nodiscard]] MJQ_ENGINE_API bool IsFile(std::string_view path) noexcept;
+
+/**
+ * @brief Checks whether a path refers to a directory (returns false on any error).
+ * @param path UTF-8 path.
+ * @return True if the path exists and is a directory.
+ * @note Thread safety: Thread-safe.
+ * @note Errors: Never fails; use QueryFileStat for exact error codes.
+ */
+[[nodiscard]] MJQ_ENGINE_API bool IsDirectory(std::string_view path) noexcept;
+
+/**
+ * @brief Reads an entire file as raw bytes into a ByteBuffer.
+ * @param path UTF-8 file path.
+ * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+ * @return ByteBuffer (empty with zero allocation for 0-byte files), or Core::Error on failure.
+ * @note Thread safety: Thread-safe for concurrent reads (uses FILE_SHARE_READ).
+ * @note Errors: Returns InvalidArgument, InvalidUtf8Path, NotFound, AccessDenied, IsDirectory, FileTooLarge,
+ *       OutOfMemory, or IoFailure; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<ByteBuffer> ReadFileBytes(std::string_view path,
+                                                                    Core::Allocator* allocator = nullptr) noexcept;
+
+/**
+ * @brief Reads an entire file as validated UTF-8 text, stripping an optional leading 3-byte UTF-8 BOM.
+ * @param path UTF-8 file path.
+ * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+ * @return Utf8String (empty with zero allocation for empty files or BOM-only files), or Core::Error on failure.
+ * @note Thread safety: Thread-safe for concurrent reads.
+ * @note Errors: Same as ReadFileBytes plus InvalidUtf8Path for invalid UTF-8 contents; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<Utf8String> ReadFileText(std::string_view path,
+                                                                   Core::Allocator* allocator = nullptr) noexcept;
+
+/**
+ * @brief Overwrites a file with raw bytes (does not implicitly create parent directories).
+ * @param path UTF-8 file path.
+ * @param data Byte span to write (valid during this synchronous call).
+ * @return Result<void> on success, or Core::Error on failure.
+ * @note Thread safety: Thread-safe for distinct target paths.
+ * @note Errors: Returns InvalidArgument, InvalidUtf8Path, NotFound, AccessDenied, IsDirectory, or IoFailure; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<void> WriteFileBytes(std::string_view path,
+                                                               std::span<const std::byte> data) noexcept;
+
+/**
+ * @brief Overwrites a file with UTF-8 text (does not implicitly create parent directories).
+ * @param path UTF-8 file path.
+ * @param text Text span to write (valid during this synchronous call).
+ * @return Result<void> on success, or Core::Error on failure.
+ * @note Thread safety: Thread-safe for distinct target paths.
+ * @note Errors: Same as WriteFileBytes; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<void> WriteFileText(std::string_view path, std::string_view text) noexcept;
+
+/**
+ * @brief Recursively creates directories along path (idempotent if the directory already exists).
+ * @param path UTF-8 directory path.
+ * @return Result<void> on success, or Core::Error on failure.
+ * @note Thread safety: Safe across threads for distinct paths; handles concurrent creation races.
+ * @note Errors: Returns InvalidArgument, InvalidUtf8Path, AccessDenied, NotADirectory, or DirectoryCreationFailed;
+ *       noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<void> CreateDirectories(std::string_view path) noexcept;
+
+/**
+ * @brief Removes a regular file at path (fails with IsDirectory if target is a directory).
+ * @param path UTF-8 file path.
+ * @return Result<void> on success, or Core::Error on failure.
+ * @note Thread safety: Thread-safe for distinct paths.
+ * @note Errors: Returns InvalidArgument, InvalidUtf8Path, NotFound, AccessDenied, IsDirectory, or IoFailure; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<void> RemoveFile(std::string_view path) noexcept;
+
+/**
+ * @brief Normalizes a UTF-8 path (converts '\' to '/', collapses duplicate '/', resolves '.' and '..').
+ * @param path UTF-8 input path.
+ * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+ * @return Normalized Utf8String, or Core::Error on invalid UTF-8 or out-of-memory.
+ * @note Thread safety: Thread-safe.
+ * @note Errors: Returns InvalidUtf8Path, FileTooLarge, or OutOfMemory; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<Utf8String> NormalizePath(std::string_view path,
+                                                                    Core::Allocator* allocator = nullptr) noexcept;
+
+/**
+ * @brief Joins two UTF-8 path segments and normalizes the result (returns rhs normalized if rhs is absolute).
+ * @param lhs Left path segment.
+ * @param rhs Right path segment.
+ * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+ * @return Joined normalized Utf8String, or Core::Error on failure.
+ * @note Thread safety: Thread-safe.
+ * @note Errors: Returns InvalidUtf8Path, FileTooLarge, or OutOfMemory; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<Utf8String> JoinPath(std::string_view lhs, std::string_view rhs,
+                                                               Core::Allocator* allocator = nullptr) noexcept;
+
+/**
+ * @brief Returns the parent directory of a UTF-8 path.
+ * @param path UTF-8 input path.
+ * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+ * @return Parent directory Utf8String, or Core::Error on failure.
+ * @note Thread safety: Thread-safe.
+ * @note Errors: Returns InvalidUtf8Path, FileTooLarge, or OutOfMemory; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<Utf8String> GetParentPath(std::string_view path,
+                                                                    Core::Allocator* allocator = nullptr) noexcept;
+
+/**
+ * @brief Returns the filename component of a UTF-8 path.
+ * @param path UTF-8 input path.
+ * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+ * @return Filename Utf8String, or Core::Error on failure.
+ * @note Thread safety: Thread-safe.
+ * @note Errors: Returns InvalidUtf8Path, FileTooLarge, or OutOfMemory; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<Utf8String> GetFilename(std::string_view path,
+                                                                  Core::Allocator* allocator = nullptr) noexcept;
+
+/**
+ * @brief Returns the extension (including leading '.') of a UTF-8 path's filename component.
+ * @param path UTF-8 input path.
+ * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+ * @return Extension Utf8String (empty if none), or Core::Error on failure.
+ * @note Thread safety: Thread-safe.
+ * @note Errors: Returns InvalidUtf8Path, FileTooLarge, or OutOfMemory; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<Utf8String> GetExtension(std::string_view path,
+                                                                   Core::Allocator* allocator = nullptr) noexcept;
+
+/**
+ * @brief Checks whether a UTF-8 path is absolute.
+ * @param path UTF-8 input path.
+ * @return True if absolute (drive root, leading '/', or UNC prefix).
+ * @note Thread safety: Thread-safe.
+ * @note Errors: Never fails; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API bool IsAbsolutePath(std::string_view path) noexcept;
+
+/**
+ * @brief Returns the current working directory as a normalized UTF-8 path.
+ * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+ * @return Normalized working directory Utf8String, or Core::Error on failure.
+ * @note Thread safety: Thread-safe OS query.
+ * @note Errors: Returns InvalidUtf8Path, OutOfMemory, or IoFailure; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<Utf8String>
+GetCurrentWorkingDirectory(Core::Allocator* allocator = nullptr) noexcept;
+
+/**
+ * @brief Returns the directory containing the running executable as a normalized UTF-8 path.
+ * @param allocator Non-owning allocator (nullptr uses default stateless SystemAllocator).
+ * @return Normalized executable directory Utf8String, or Core::Error on failure.
+ * @note Thread safety: Thread-safe OS query.
+ * @note Errors: Returns InvalidUtf8Path, OutOfMemory, or IoFailure; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API Core::Result<Utf8String>
+GetExecutableDirectory(Core::Allocator* allocator = nullptr) noexcept;
+} // namespace FileSystem
+} // namespace MJQ::Platform

@@ -44,3 +44,23 @@ target_link_libraries(MJQCoreTests
 
 catch_discover_tests(MJQCoreTests)
 
+add_executable(MJQPlatformTests
+    Platform/FileSystemTests.cpp
+    Platform/InputTests.cpp
+    Platform/TimeTests.cpp
+    Platform/WindowTests.cpp
+)
+
+set_target_properties(MJQPlatformTests PROPERTIES
+    CXX_EXTENSIONS OFF
+)
+
+target_link_libraries(MJQPlatformTests
+    PRIVATE
+        MJQ::Engine
+        Catch2::Catch2WithMain
+        "$<BUILD_INTERFACE:MJQBuildOptions>"
+        $<$<BOOL:${WIN32}>:$<BUILD_INTERFACE:MJQPlatformOptions>>
+)
+
+catch_discover_tests(MJQPlatformTests)

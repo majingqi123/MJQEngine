@@ -1,0 +1,224 @@
+#include <MJQ/Core/Memory.h>
+#include <MJQ/Platform/FileSystem.h>
+#include <MJQ/Platform/PlatformError.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstring>
+#include <filesystem>
+#include <string>
+#include <string_view>
+
+namespace
+{
+class TrackingAllocator final : public MJQ::Core::Allocator
+{
+public:
+    void* Allocate(std::size_t size, std::size_t alignment) noexcept override
+    {
+        void* ptr = m_inner.Allocate(size, alignment);
+        if (ptr != nullptr)
+        {
+            ++m_allocCount;
+            m_liveBytes += size;
+        }
+        return ptr;
+    }
+
+    void Deallocate(void* ptr, std::size_t size, std::size_t alignment) noexcept override
+    {
+        if (ptr != nullptr)
+        {
+            ++m_freeCount;
+            m_liveBytes -= size;
+        }
+        m_inner.Deallocate(ptr, size, alignment);
+    }
+
+    [[nodiscard]] std::size_t GetAllocCount() const noexcept
+    {
+        return m_allocCount;
+    }
+
+    [[nodiscard]] std::size_t GetFreeCount() const noexcept
+    {
+        return m_freeCount;
+    }
+
+    [[nodiscard]] std::size_t GetLiveBytes() const noexcept
+    {
+        return m_liveBytes;
+    }
+
+private:
+    MJQ::Core::SystemAllocator m_inner;
+    std::size_t m_allocCount = 0U;
+    std::size_t m_freeCount = 0U;
+    std::size_t m_liveBytes = 0U;
+};
+} // namespace
+
+TEST_CASE("FileSystem path normalization and decomposition", "[Platform][FileSystem]")
+{
+    using namespace MJQ::Platform;
+    TrackingAllocator allocator;
+
+    {
+        auto norm = FileSystem::NormalizePath("Assets\\Shaders\\.\\PBR\\..\\Basic.glsl", &allocator);
+        REQUIRE(norm.HasValue());
+        REQUIRE(std::string{norm.Value().CStr(), norm.Value().Size()} == "Assets/Shaders/Basic.glsl");
+
+        auto joined = FileSystem::JoinPath("C:\\Game\\Data", "Meshes\\..\\Textures\\Sky.png", &allocator);
+        REQUIRE(joined.HasValue());
+        REQUIRE(std::string{joined.Value().CStr()} == "C:/Game/Data/Textures/Sky.png");
+
+        auto uncParent = FileSystem::GetParentPath("//server/share/", &allocator);
+        REQUIRE(uncParent.HasValue());
+        REQUIRE(std::string{uncParent.Value().CStr()} == "//server/share/");
+
+        auto parent = FileSystem::GetParentPath("C:/Game/Data/Sky.png", &allocator);
+        REQUIRE(parent.HasValue());
+        REQUIRE(std::string{parent.Value().CStr()} == "C:/Game/Data");
+
+        auto name = FileSystem::GetFilename("C:/Game/Data/Sky.png", &allocator);
+        REQUIRE(name.HasValue());
+        REQUIRE(std::string{name.Value().CStr()} == "Sky.png");
+
+        auto ext = FileSystem::GetExtension("C:/Game/Data/Sky.png", &allocator);
+        REQUIRE(ext.HasValue());
+        REQUIRE(std::string{ext.Value().CStr()} == ".png");
+
+        auto noExt = FileSystem::GetExtension("C:/Game/.gitignore", &allocator);
+        REQUIRE(noExt.HasValue());
+        REQUIRE(noExt.Value().IsEmpty());
+
+        REQUIRE(FileSystem::IsAbsolutePath("C:/Windows"));
+        REQUIRE(FileSystem::IsAbsolutePath("/usr/local"));
+        REQUIRE_FALSE(FileSystem::IsAbsolutePath("Assets/Shaders"));
+    }
+
+    REQUIRE(allocator.GetAllocCount() == allocator.GetFreeCount());
+    REQUIRE(allocator.GetLiveBytes() == 0U);
+}
+
+TEST_CASE("FileSystem UTF-8 read, write, BOM stripping, empty file, and error handling", "[Platform][FileSystem]")
+{
+    using namespace MJQ::Platform;
+    TrackingAllocator allocator;
+
+    {
+        auto cwdResult = FileSystem::GetCurrentWorkingDirectory(&allocator);
+        REQUIRE(cwdResult.HasValue());
+        REQUIRE_FALSE(cwdResult.Value().IsEmpty());
+
+        auto exeResult = FileSystem::GetExecutableDirectory(&allocator);
+        REQUIRE(exeResult.HasValue());
+        REQUIRE_FALSE(exeResult.Value().IsEmpty());
+
+        // Use UTF-8 Chinese directory and filename under cwd/out/fs_test.
+        const std::string baseDir = std::string{cwdResult.Value().CStr()} + "/out/mjq_fs_test_\xE4\xB8\xAD\xE6\x96\x87";
+        REQUIRE(FileSystem::CreateDirectories(baseDir).HasValue());
+        // Idempotent second call.
+        REQUIRE(FileSystem::CreateDirectories(baseDir).HasValue());
+        REQUIRE(FileSystem::IsDirectory(baseDir));
+        REQUIRE_FALSE(FileSystem::IsFile(baseDir));
+
+        // Empty file must perform zero heap allocations.
+        const std::string emptyPath = baseDir + "/empty.bin";
+        REQUIRE(FileSystem::WriteFileBytes(emptyPath, {}).HasValue());
+        {
+            const std::size_t allocBefore = allocator.GetAllocCount();
+            auto emptyBytes = FileSystem::ReadFileBytes(emptyPath, &allocator);
+            REQUIRE(emptyBytes.HasValue());
+            REQUIRE(emptyBytes.Value().IsEmpty());
+            REQUIRE(emptyBytes.Value().Size() == 0U);
+            REQUIRE(std::string{emptyBytes.Value().AsCString()} == "");
+            REQUIRE(allocator.GetAllocCount() == allocBefore);
+        }
+
+        // WriteFileText / ReadFileText with UTF-8 BOM stripping.
+        const std::string bomPath = baseDir + "/\xE6\xB5\x8B\xE8\xAF\x95.txt";
+        const std::string bomContent = "\xEF\xBB\xBFHello \xE4\xB8\x96\xE7\x95\x8C!";
+        REQUIRE(FileSystem::WriteFileText(bomPath, bomContent).HasValue());
+        {
+            auto text = FileSystem::ReadFileText(bomPath, &allocator);
+            REQUIRE(text.HasValue());
+            REQUIRE(std::string{text.Value().CStr(), text.Value().Size()} == "Hello \xE4\xB8\x96\xE7\x95\x8C!");
+        }
+
+        // Invalid UTF-8 file contents must fail ReadFileText with InvalidUtf8Path.
+        const std::string badUtf8Path = baseDir + "/bad_utf8.bin";
+        const std::byte badBytes[] = {std::byte{0xFFU}, std::byte{0xFEU}};
+        REQUIRE(FileSystem::WriteFileBytes(badUtf8Path, badBytes).HasValue());
+        {
+            auto badText = FileSystem::ReadFileText(badUtf8Path, &allocator);
+            REQUIRE(badText.HasError());
+            REQUIRE(badText.GetError().code == ToErrorCode(PlatformError::InvalidUtf8Path));
+        }
+
+        // Invalid UTF-8 path and embedded NUL must fail cleanly.
+        REQUIRE_FALSE(FileSystem::Exists(std::string_view{"\xFF\xFE"}));
+        REQUIRE_FALSE(FileSystem::IsFile(std::string_view{"a\0b", 3U}));
+        auto statBad = FileSystem::QueryFileStat(std::string_view{"\xFF\xFE"});
+        REQUIRE(statBad.HasError());
+        REQUIRE(statBad.GetError().code == ToErrorCode(PlatformError::InvalidUtf8Path));
+
+        // CreateDirectories on an existing regular file fails with NotADirectory.
+        auto notDir = FileSystem::CreateDirectories(emptyPath);
+        REQUIRE(notDir.HasError());
+        REQUIRE(notDir.GetError().code == ToErrorCode(PlatformError::NotADirectory));
+
+        // Read/Remove on a directory fails with IsDirectory.
+        auto readDir = FileSystem::ReadFileBytes(baseDir, &allocator);
+        REQUIRE(readDir.HasError());
+        REQUIRE(readDir.GetError().code == ToErrorCode(PlatformError::IsDirectory));
+        auto removeDir = FileSystem::RemoveFile(baseDir);
+        REQUIRE(removeDir.HasError());
+        REQUIRE(removeDir.GetError().code == ToErrorCode(PlatformError::IsDirectory));
+
+        // WriteFile under missing parent directory fails without creating parent.
+        auto missingParent = FileSystem::WriteFileText(baseDir + "/missing_dir/file.txt", "x");
+        REQUIRE(missingParent.HasError());
+        REQUIRE(missingParent.GetError().code == MJQ::Core::ErrorCode::NotFound);
+
+        // Cleanup test files.
+        REQUIRE(FileSystem::RemoveFile(emptyPath).HasValue());
+        REQUIRE(FileSystem::RemoveFile(bomPath).HasValue());
+        REQUIRE(FileSystem::RemoveFile(badUtf8Path).HasValue());
+        REQUIRE_FALSE(FileSystem::Exists(emptyPath));
+    }
+
+    REQUIRE(allocator.GetAllocCount() == allocator.GetFreeCount());
+    REQUIRE(allocator.GetLiveBytes() == 0U);
+}
+
+#if defined(_WIN32)
+TEST_CASE("FileSystem supports Win32 paths longer than MAX_PATH", "[Platform][FileSystem]")
+{
+    using namespace MJQ::Platform;
+    auto cwdResult = FileSystem::GetCurrentWorkingDirectory();
+    REQUIRE(cwdResult.HasValue());
+
+    std::string longDir = std::string{cwdResult.Value().CStr()} + "/out/mjq_longpath";
+    for (int i = 0; i < 8; ++i)
+    {
+        longDir += "/segment_0123456789_0123456789";
+    }
+    REQUIRE(longDir.size() > 260U);
+
+    REQUIRE(FileSystem::CreateDirectories(longDir).HasValue());
+    const std::string longFile = longDir + "/payload_file.txt";
+    REQUIRE(FileSystem::WriteFileText(longFile, "long-path-ok").HasValue());
+    auto readBack = FileSystem::ReadFileText(longFile);
+    REQUIRE(readBack.HasValue());
+    REQUIRE(std::string{readBack.Value().CStr(), readBack.Value().Size()} == "long-path-ok");
+    REQUIRE(FileSystem::RemoveFile(longFile).HasValue());
+    std::string longRoot = std::string{cwdResult.Value().CStr()} + "/out/mjq_longpath";
+    std::replace(longRoot.begin(), longRoot.end(), '/', '\\');
+    std::error_code ec;
+    std::filesystem::remove_all(std::filesystem::path{std::string{"\\\\?\\"} + longRoot}, ec);
+    (void)ec;
+}
+#endif

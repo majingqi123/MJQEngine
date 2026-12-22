@@ -1,0 +1,217 @@
+#pragma once
+
+#include <MJQ/Core/Math/Vector.h>
+#include <MJQ/Core/NativeWindowHandle.h>
+#include <MJQ/Core/Result.h>
+#include <MJQ/EngineExport.h>
+#include <MJQ/Platform/InputState.h>
+#include <MJQ/Platform/PlatformSystem.h>
+
+#include <cstdint>
+#include <string_view>
+
+namespace MJQ::Platform
+{
+/**
+ * @brief Sentinel coordinate letting the windowing system choose an initial window position.
+ */
+inline constexpr std::int32_t kWindowPosDefault = static_cast<std::int32_t>(0x80000000U);
+
+/**
+ * @brief Pure POD description used when creating a GLFW_NO_API platform window.
+ *
+ * title is borrowed only for the synchronous Window::Create call (nullptr is treated as "").
+ */
+struct WindowDesc
+{
+    const char* title = "MJQEngine";
+    std::uint32_t width = 1280U;
+    std::uint32_t height = 720U;
+    std::int32_t posX = kWindowPosDefault;
+    std::int32_t posY = kWindowPosDefault;
+    bool resizable = true;
+    bool decorated = true;
+    bool visible = true;
+    bool maximized = false;
+    bool focused = true;
+};
+
+/**
+ * @brief Move-only OS window created with GLFW_NO_API (zero graphics API context creation).
+ *
+ * On Win32, GetNativeHandle().display is populated with the window's actual HINSTANCE via
+ * GetWindowLongPtrW(hwnd, GWLP_HINSTANCE) so it matches the creating module in both static and shared DLL builds.
+ * Downstream RHI backends are solely responsible for setting pixel format (once per HWND) and creating surfaces,
+ * and must destroy their surface/context before this Window is destroyed.
+ *
+ * @note Thread safety: Main thread only.
+ */
+class MJQ_ENGINE_API Window
+{
+public:
+    /**
+     * @brief Creates a GLFW_NO_API window owned by the given active PlatformSystem.
+     * @param system Active PlatformSystem (must outlive the returned Window).
+     * @param desc Window creation parameters.
+     * @return Active Window, or Core::Error on invalid arguments, invalid UTF-8 title, or GLFW failure.
+     * @note Thread safety: Main thread only.
+     * @note Errors: Returns NotInitialized, InvalidArgument, InvalidUtf8Path, OutOfMemory, or WindowCreationFailed;
+     *       noexcept.
+     */
+    static Core::Result<Window> Create(PlatformSystem& system, const WindowDesc& desc = {}) noexcept;
+
+    /**
+     * @brief Constructs an empty, invalid Window.
+     * @note Errors: Never fails; noexcept.
+     */
+    Window() noexcept = default;
+
+    /**
+     * @brief Destroys the underlying OS window and unregisters it from its PlatformSystem.
+     * @note Errors: Never fails; noexcept.
+     */
+    ~Window() noexcept;
+
+    Window(const Window&) = delete;
+    Window& operator=(const Window&) = delete;
+
+    /**
+     * @brief Move-constructs from another Window without invalidating the internal Impl address or GetInput() refs.
+     * @param other Source Window.
+     * @note Errors: Never fails; noexcept.
+     */
+    Window(Window&& other) noexcept;
+
+    /**
+     * @brief Move-assigns from another Window, destroying any previously owned window first.
+     * @param other Source Window.
+     * @return Reference to *this.
+     * @note Errors: Never fails; noexcept.
+     */
+    Window& operator=(Window&& other) noexcept;
+
+    /**
+     * @brief Checks whether this Window owns a valid underlying window instance.
+     * @return True if valid.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] bool IsValid() const noexcept;
+
+    /**
+     * @brief Extracts the read-only POD NativeWindowHandle (valid only while this Window is alive).
+     * @return NativeWindowHandle (invalid default handle on the Null backend or when inactive).
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] Core::NativeWindowHandle GetNativeHandle() const noexcept;
+
+    /**
+     * @brief Returns the logical window size in screen coordinates.
+     * @return Logical width and height.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] Core::Math::UInt2 GetWindowSize() const noexcept;
+
+    /**
+     * @brief Returns the physical framebuffer size in pixels (may be {0, 0} when minimized).
+     * @return Physical width and height.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] Core::Math::UInt2 GetFramebufferSize() const noexcept;
+
+    /**
+     * @brief Returns the horizontal and vertical DPI content scale factors.
+     * @return Content scale vector (defaults to {1, 1} when unavailable).
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] Core::Math::Vec2 GetContentScale() const noexcept;
+
+    /**
+     * @brief Checks whether the window is minimized (iconified or has zero framebuffer extent).
+     * @return True if minimized.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] bool IsMinimized() const noexcept;
+
+    /**
+     * @brief Consumes the single-frame framebuffer resize latch set during PollEvents().
+     * @param outSize Receives the latest physical framebuffer size when resized.
+     * @return True if the framebuffer resized since the previous PollEvents() call.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] bool ConsumeFramebufferResize(Core::Math::UInt2& outSize) noexcept;
+
+    /**
+     * @brief Queries whether the user or application requested closing this window.
+     * @return True if close was requested.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] bool ShouldClose() const noexcept;
+
+    /**
+     * @brief Marks this window as requesting close.
+     * @note Errors: Never fails; noexcept.
+     */
+    void RequestClose() noexcept;
+
+    /**
+     * @brief Sets the window title from a synchronous UTF-8 string view.
+     * @param title UTF-8 title string view (valid only during this call).
+     * @return Result<void> on success, or Core::Error on invalid state/UTF-8.
+     * @note Errors: Returns NotInitialized, InvalidUtf8Path, or OutOfMemory; noexcept.
+     */
+    Core::Result<void> SetTitle(std::string_view title) noexcept;
+
+    /**
+     * @brief Resizes the logical window extent (ignores zero width or height).
+     * @param width New logical width (> 0).
+     * @param height New logical height (> 0).
+     * @note Errors: Never fails; noexcept.
+     */
+    void SetSize(std::uint32_t width, std::uint32_t height) noexcept;
+
+    /**
+     * @brief Makes the window visible.
+     * @note Errors: Never fails; noexcept.
+     */
+    void Show() noexcept;
+
+    /**
+     * @brief Hides the window.
+     * @note Errors: Never fails; noexcept.
+     */
+    void Hide() noexcept;
+
+    /**
+     * @brief Updates cursor visibility/capture mode (enables GLFW_RAW_MOUSE_MOTION when Locked and supported).
+     * @param mode Target CursorMode.
+     * @note Errors: Never fails; noexcept.
+     */
+    void SetCursorMode(CursorMode mode) noexcept;
+
+    /**
+     * @brief Returns immutable access to this window's InputState (reference stays valid across Window moves).
+     * @return Const reference to InputState.
+     * @pre IsValid()
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] const InputState& GetInput() const noexcept;
+
+    /**
+     * @brief Returns mutable access to this window's InputState (reference stays valid across Window moves).
+     * @return Mutable reference to InputState.
+     * @pre IsValid()
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] InputState& GetInput() noexcept;
+
+    /**
+     * @brief Internal implementation handle (opaque across the public ABI).
+     */
+    struct Impl;
+
+private:
+    explicit Window(Impl* impl) noexcept : m_impl(impl) {}
+
+    Impl* m_impl = nullptr;
+};
+} // namespace MJQ::Platform

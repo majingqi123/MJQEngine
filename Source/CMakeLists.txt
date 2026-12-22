@@ -32,6 +32,36 @@ set(_mjq_core_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/Core/Src/Memory.cpp"
 )
 
+set(_mjq_platform_headers
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include/MJQ/Platform/FileSystem.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include/MJQ/Platform/InputState.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include/MJQ/Platform/InputTypes.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include/MJQ/Platform/Platform.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include/MJQ/Platform/PlatformError.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include/MJQ/Platform/PlatformSystem.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include/MJQ/Platform/Time.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include/MJQ/Platform/Window.h"
+)
+
+set(_mjq_platform_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Src/FileSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Src/InputState.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Src/PlatformError.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Src/PlatformInternal.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Src/PlatformSystem.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Src/Time.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Src/Window.cpp"
+)
+
+if(WIN32)
+    list(APPEND _mjq_platform_sources
+        "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Src/Platform/Win32/FileSystemWin32.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Src/Platform/Win32/TimeWin32.cpp"
+    )
+endif()
+
+find_package(Threads REQUIRED)
+
 set(_mjq_generated_include_dir "${PROJECT_BINARY_DIR}/GeneratedInclude")
 set(_mjq_export_header "${_mjq_generated_include_dir}/MJQ/EngineExport.h")
 
@@ -59,7 +89,38 @@ if(MJQ_BUILD_SHARED)
             "$<BUILD_INTERFACE:MJQBuildOptions>"
     )
 
-    add_library(MJQEngine SHARED)
+    add_library(MJQPlatform OBJECT
+        ${_mjq_platform_headers}
+        ${_mjq_platform_sources}
+    )
+    set_target_properties(MJQPlatform PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        CXX_EXTENSIONS OFF
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+    )
+    target_compile_definitions(MJQPlatform PRIVATE MJQ_ENGINE_EXPORTS)
+    target_compile_features(MJQPlatform PUBLIC cxx_std_20)
+    target_include_directories(MJQPlatform
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQPlatform SYSTEM PRIVATE
+        "$<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>"
+    )
+    target_link_libraries(MJQPlatform
+        PUBLIC
+            MJQCore
+        PRIVATE
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+            $<$<BOOL:${WIN32}>:$<BUILD_INTERFACE:MJQPlatformOptions>>
+    )
+
+    add_library(MJQEngine SHARED
+        $<TARGET_OBJECTS:glfw>
+    )
     set_target_properties(MJQEngine PROPERTIES
         EXPORT_NAME Engine
         DEFINE_SYMBOL MJQ_ENGINE_EXPORTS
@@ -71,13 +132,17 @@ if(MJQ_BUILD_SHARED)
     target_include_directories(MJQEngine
         PUBLIC
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Core/Include>"
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include>"
             "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
             "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
     )
     target_link_libraries(MJQEngine
         PRIVATE
             "$<BUILD_INTERFACE:MJQCore>"
+            "$<BUILD_INTERFACE:MJQPlatform>"
             "$<BUILD_INTERFACE:MJQBuildOptions>"
+            Threads::Threads
+            $<$<BOOL:${WIN32}>:user32;gdi32;shell32>
     )
 
     generate_export_header(MJQEngine
@@ -88,6 +153,7 @@ if(MJQ_BUILD_SHARED)
     )
 
     add_library(MJQ::Core ALIAS MJQCore)
+    add_library(MJQ::Platform ALIAS MJQPlatform)
     add_library(MJQ::Engine ALIAS MJQEngine)
 else()
     add_library(MJQCore STATIC
@@ -111,6 +177,35 @@ else()
             "$<BUILD_INTERFACE:MJQBuildOptions>"
     )
 
+    add_library(MJQPlatform STATIC
+        ${_mjq_platform_headers}
+        ${_mjq_platform_sources}
+        $<TARGET_OBJECTS:glfw>
+    )
+    set_target_properties(MJQPlatform PROPERTIES
+        EXPORT_NAME Platform
+        CXX_EXTENSIONS OFF
+    )
+    target_compile_features(MJQPlatform PUBLIC cxx_std_20)
+    target_include_directories(MJQPlatform
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQPlatform SYSTEM PRIVATE
+        "$<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>"
+    )
+    target_link_libraries(MJQPlatform
+        PUBLIC
+            MJQCore
+        PRIVATE
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+            $<$<BOOL:${WIN32}>:$<BUILD_INTERFACE:MJQPlatformOptions>>
+            Threads::Threads
+            $<$<BOOL:${WIN32}>:user32;gdi32;shell32>
+    )
+
     generate_export_header(MJQCore
         BASE_NAME MJQ_ENGINE
         EXPORT_MACRO_NAME MJQ_ENGINE_API
@@ -122,8 +217,9 @@ else()
     set_target_properties(MJQEngine PROPERTIES
         EXPORT_NAME Engine
     )
-    target_link_libraries(MJQEngine INTERFACE MJQCore)
+    target_link_libraries(MJQEngine INTERFACE MJQCore MJQPlatform)
 
     add_library(MJQ::Core ALIAS MJQCore)
+    add_library(MJQ::Platform ALIAS MJQPlatform)
     add_library(MJQ::Engine ALIAS MJQEngine)
 endif()

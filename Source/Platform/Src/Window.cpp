@@ -1,0 +1,625 @@
+#include <MJQ/Platform/Window.h>
+
+#include <MJQ/Core/Assert.h>
+#include <MJQ/Platform/FileSystem.h>
+#include <MJQ/Platform/PlatformError.h>
+
+// clang-format off
+#include <GLFW/glfw3.h>
+#if defined(_WIN32)
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
+#endif
+// clang-format on
+
+#include <cstdint>
+#include <new>
+#include <string_view>
+
+#include "PlatformInternal.h"
+
+namespace MJQ::Platform
+{
+namespace
+{
+[[nodiscard]] KeyModifiers TranslateModifiers(int glfwMods) noexcept
+{
+    using Core::operator|=;
+    const auto modBits = static_cast<unsigned int>(glfwMods);
+    KeyModifiers mods = KeyModifiers::Empty;
+    if ((modBits & static_cast<unsigned int>(GLFW_MOD_SHIFT)) != 0U)
+    {
+        mods |= KeyModifiers::Shift;
+    }
+    if ((modBits & static_cast<unsigned int>(GLFW_MOD_CONTROL)) != 0U)
+    {
+        mods |= KeyModifiers::Control;
+    }
+    if ((modBits & static_cast<unsigned int>(GLFW_MOD_ALT)) != 0U)
+    {
+        mods |= KeyModifiers::Alt;
+    }
+    if ((modBits & static_cast<unsigned int>(GLFW_MOD_SUPER)) != 0U)
+    {
+        mods |= KeyModifiers::Super;
+    }
+    if ((modBits & static_cast<unsigned int>(GLFW_MOD_CAPS_LOCK)) != 0U)
+    {
+        mods |= KeyModifiers::CapsLock;
+    }
+    if ((modBits & static_cast<unsigned int>(GLFW_MOD_NUM_LOCK)) != 0U)
+    {
+        mods |= KeyModifiers::NumLock;
+    }
+    return mods;
+}
+
+[[nodiscard]] KeyCode TranslateKeyCode(int glfwKey) noexcept
+{
+    if (glfwKey >= GLFW_KEY_A && glfwKey <= GLFW_KEY_Z)
+    {
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Dense contiguous range A..Z.
+        return static_cast<KeyCode>(static_cast<std::uint16_t>(KeyCode::A) +
+                                    static_cast<std::uint16_t>(glfwKey - GLFW_KEY_A));
+    }
+    if (glfwKey >= GLFW_KEY_0 && glfwKey <= GLFW_KEY_9)
+    {
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Dense contiguous range Digit0..Digit9.
+        return static_cast<KeyCode>(static_cast<std::uint16_t>(KeyCode::Digit0) +
+                                    static_cast<std::uint16_t>(glfwKey - GLFW_KEY_0));
+    }
+    if (glfwKey >= GLFW_KEY_F1 && glfwKey <= GLFW_KEY_F25)
+    {
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Dense contiguous range F1..F25.
+        return static_cast<KeyCode>(static_cast<std::uint16_t>(KeyCode::F1) +
+                                    static_cast<std::uint16_t>(glfwKey - GLFW_KEY_F1));
+    }
+    if (glfwKey >= GLFW_KEY_KP_0 && glfwKey <= GLFW_KEY_KP_9)
+    {
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Dense contiguous range Keypad0..Keypad9.
+        return static_cast<KeyCode>(static_cast<std::uint16_t>(KeyCode::Keypad0) +
+                                    static_cast<std::uint16_t>(glfwKey - GLFW_KEY_KP_0));
+    }
+
+    switch (glfwKey)
+    {
+        case GLFW_KEY_SPACE:
+            return KeyCode::Space;
+        case GLFW_KEY_APOSTROPHE:
+            return KeyCode::Apostrophe;
+        case GLFW_KEY_COMMA:
+            return KeyCode::Comma;
+        case GLFW_KEY_MINUS:
+            return KeyCode::Minus;
+        case GLFW_KEY_PERIOD:
+            return KeyCode::Period;
+        case GLFW_KEY_SLASH:
+            return KeyCode::Slash;
+        case GLFW_KEY_SEMICOLON:
+            return KeyCode::Semicolon;
+        case GLFW_KEY_EQUAL:
+            return KeyCode::Equal;
+        case GLFW_KEY_LEFT_BRACKET:
+            return KeyCode::LeftBracket;
+        case GLFW_KEY_BACKSLASH:
+            return KeyCode::Backslash;
+        case GLFW_KEY_RIGHT_BRACKET:
+            return KeyCode::RightBracket;
+        case GLFW_KEY_GRAVE_ACCENT:
+            return KeyCode::GraveAccent;
+        case GLFW_KEY_WORLD_1:
+            return KeyCode::World1;
+        case GLFW_KEY_WORLD_2:
+            return KeyCode::World2;
+        case GLFW_KEY_ESCAPE:
+            return KeyCode::Escape;
+        case GLFW_KEY_ENTER:
+            return KeyCode::Enter;
+        case GLFW_KEY_TAB:
+            return KeyCode::Tab;
+        case GLFW_KEY_BACKSPACE:
+            return KeyCode::Backspace;
+        case GLFW_KEY_INSERT:
+            return KeyCode::Insert;
+        case GLFW_KEY_DELETE:
+            return KeyCode::DeleteKey;
+        case GLFW_KEY_RIGHT:
+            return KeyCode::Right;
+        case GLFW_KEY_LEFT:
+            return KeyCode::Left;
+        case GLFW_KEY_DOWN:
+            return KeyCode::Down;
+        case GLFW_KEY_UP:
+            return KeyCode::Up;
+        case GLFW_KEY_PAGE_UP:
+            return KeyCode::PageUp;
+        case GLFW_KEY_PAGE_DOWN:
+            return KeyCode::PageDown;
+        case GLFW_KEY_HOME:
+            return KeyCode::Home;
+        case GLFW_KEY_END:
+            return KeyCode::End;
+        case GLFW_KEY_CAPS_LOCK:
+            return KeyCode::CapsLock;
+        case GLFW_KEY_SCROLL_LOCK:
+            return KeyCode::ScrollLock;
+        case GLFW_KEY_NUM_LOCK:
+            return KeyCode::NumLock;
+        case GLFW_KEY_PRINT_SCREEN:
+            return KeyCode::PrintScreen;
+        case GLFW_KEY_PAUSE:
+            return KeyCode::Pause;
+        case GLFW_KEY_KP_DECIMAL:
+            return KeyCode::KeypadDecimal;
+        case GLFW_KEY_KP_DIVIDE:
+            return KeyCode::KeypadDivide;
+        case GLFW_KEY_KP_MULTIPLY:
+            return KeyCode::KeypadMultiply;
+        case GLFW_KEY_KP_SUBTRACT:
+            return KeyCode::KeypadSubtract;
+        case GLFW_KEY_KP_ADD:
+            return KeyCode::KeypadAdd;
+        case GLFW_KEY_KP_ENTER:
+            return KeyCode::KeypadEnter;
+        case GLFW_KEY_KP_EQUAL:
+            return KeyCode::KeypadEqual;
+        case GLFW_KEY_LEFT_SHIFT:
+            return KeyCode::LeftShift;
+        case GLFW_KEY_LEFT_CONTROL:
+            return KeyCode::LeftControl;
+        case GLFW_KEY_LEFT_ALT:
+            return KeyCode::LeftAlt;
+        case GLFW_KEY_LEFT_SUPER:
+            return KeyCode::LeftSuper;
+        case GLFW_KEY_RIGHT_SHIFT:
+            return KeyCode::RightShift;
+        case GLFW_KEY_RIGHT_CONTROL:
+            return KeyCode::RightControl;
+        case GLFW_KEY_RIGHT_ALT:
+            return KeyCode::RightAlt;
+        case GLFW_KEY_RIGHT_SUPER:
+            return KeyCode::RightSuper;
+        case GLFW_KEY_MENU:
+            return KeyCode::Menu;
+        default:
+            return KeyCode::Unknown;
+    }
+}
+
+[[nodiscard]] MouseButton TranslateMouseButton(int glfwButton) noexcept
+{
+    if (glfwButton >= GLFW_MOUSE_BUTTON_1 && glfwButton <= GLFW_MOUSE_BUTTON_8)
+    {
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Matches MouseButton Left..Button8 (0..7).
+        return static_cast<MouseButton>(glfwButton - GLFW_MOUSE_BUTTON_1);
+    }
+    return MouseButton::Count;
+}
+
+[[nodiscard]] Window::Impl* GetWindowImpl(GLFWwindow* window) noexcept
+{
+    return static_cast<Window::Impl*>(glfwGetWindowUserPointer(window));
+}
+
+void KeyCallback(GLFWwindow* window, int key, int /*scancode*/, int action, int mods)
+{
+    Window::Impl* impl = GetWindowImpl(window);
+    if (impl == nullptr)
+    {
+        return;
+    }
+    const bool isPressed = (action == GLFW_PRESS || action == GLFW_REPEAT);
+    const bool isRepeat = (action == GLFW_REPEAT);
+    impl->input.OnKeyAction(TranslateKeyCode(key), isPressed, isRepeat, TranslateModifiers(mods));
+}
+
+void MouseButtonCallback(GLFWwindow* window, int button, int action, int mods)
+{
+    Window::Impl* impl = GetWindowImpl(window);
+    if (impl == nullptr)
+    {
+        return;
+    }
+    impl->input.OnMouseButtonAction(TranslateMouseButton(button), action == GLFW_PRESS, TranslateModifiers(mods));
+}
+
+void CursorPosCallback(GLFWwindow* window, double xpos, double ypos)
+{
+    Window::Impl* impl = GetWindowImpl(window);
+    if (impl == nullptr)
+    {
+        return;
+    }
+    impl->input.OnCursorMoved(xpos, ypos);
+}
+
+void ScrollCallback(GLFWwindow* window, double xoffset, double yoffset)
+{
+    Window::Impl* impl = GetWindowImpl(window);
+    if (impl == nullptr)
+    {
+        return;
+    }
+    impl->input.OnScroll(xoffset, yoffset);
+}
+
+void WindowFocusCallback(GLFWwindow* window, int focused)
+{
+    Window::Impl* impl = GetWindowImpl(window);
+    if (impl == nullptr)
+    {
+        return;
+    }
+    if (focused == GLFW_FALSE)
+    {
+        impl->input.OnFocusLost();
+    }
+    else
+    {
+        // Reset anchor on refocus so re-entering a Locked window produces no first-frame camera jump.
+        impl->input.ResetCursorDeltaAnchor();
+    }
+}
+
+void FramebufferSizeCallback(GLFWwindow* window, int width, int height)
+{
+    Window::Impl* impl = GetWindowImpl(window);
+    if (impl == nullptr)
+    {
+        return;
+    }
+    impl->framebufferSize.x = width > 0 ? static_cast<std::uint32_t>(width) : 0U;
+    impl->framebufferSize.y = height > 0 ? static_cast<std::uint32_t>(height) : 0U;
+    impl->framebufferResized = true;
+}
+
+void WindowSizeCallback(GLFWwindow* window, int width, int height)
+{
+    Window::Impl* impl = GetWindowImpl(window);
+    if (impl == nullptr)
+    {
+        return;
+    }
+    impl->windowSize.x = width > 0 ? static_cast<std::uint32_t>(width) : 0U;
+    impl->windowSize.y = height > 0 ? static_cast<std::uint32_t>(height) : 0U;
+}
+
+void WindowIconifyCallback(GLFWwindow* window, int iconified)
+{
+    Window::Impl* impl = GetWindowImpl(window);
+    if (impl == nullptr)
+    {
+        return;
+    }
+    impl->iconified = (iconified == GLFW_TRUE);
+}
+
+void WindowContentScaleCallback(GLFWwindow* window, float xscale, float yscale)
+{
+    Window::Impl* impl = GetWindowImpl(window);
+    if (impl == nullptr)
+    {
+        return;
+    }
+    impl->contentScale.x = xscale;
+    impl->contentScale.y = yscale;
+}
+
+void UnlinkWindow(Window::Impl* impl) noexcept
+{
+    if (impl == nullptr || impl->system == nullptr)
+    {
+        return;
+    }
+    if (impl->prev != nullptr)
+    {
+        impl->prev->next = impl->next;
+    }
+    else if (impl->system->windowListHead == impl)
+    {
+        impl->system->windowListHead = impl->next;
+    }
+    if (impl->next != nullptr)
+    {
+        impl->next->prev = impl->prev;
+    }
+    impl->prev = nullptr;
+    impl->next = nullptr;
+    if (impl->system->activeWindowCount > 0U)
+    {
+        --impl->system->activeWindowCount;
+    }
+    impl->system = nullptr;
+}
+} // namespace
+
+Core::Result<Window> Window::Create(PlatformSystem& system, const WindowDesc& desc) noexcept
+{
+    if (!system.IsValid())
+    {
+        return Core::MakeError(Core::ErrorCode::NotInitialized);
+    }
+    if (desc.width == 0U || desc.height == 0U)
+    {
+        return Core::MakeError(Core::ErrorCode::InvalidArgument);
+    }
+
+    const char* rawTitle = desc.title != nullptr ? desc.title : "";
+    auto titleResult = Utf8String::FromView(std::string_view{rawTitle});
+    if (titleResult.HasError())
+    {
+        return titleResult.GetError();
+    }
+    const Utf8String validatedTitle = std::move(titleResult.Value());
+
+    glfwDefaultWindowHints();
+    glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+    glfwWindowHint(GLFW_RESIZABLE, desc.resizable ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_DECORATED, desc.decorated ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_VISIBLE, desc.visible ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_MAXIMIZED, desc.maximized ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_FOCUSED, desc.focused ? GLFW_TRUE : GLFW_FALSE);
+    glfwWindowHint(GLFW_POSITION_X, desc.posX == kWindowPosDefault ? GLFW_ANY_POSITION : desc.posX);
+    glfwWindowHint(GLFW_POSITION_Y, desc.posY == kWindowPosDefault ? GLFW_ANY_POSITION : desc.posY);
+
+    GLFWwindow* glfwWin = glfwCreateWindow(static_cast<int>(desc.width), static_cast<int>(desc.height),
+                                           validatedTitle.CStr(), nullptr, nullptr);
+    if (glfwWin == nullptr)
+    {
+        return MakePlatformError(PlatformError::WindowCreationFailed);
+    }
+
+    auto* impl = new (std::nothrow) Impl();
+    if (impl == nullptr)
+    {
+        glfwDestroyWindow(glfwWin);
+        return Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+
+    impl->system = system.m_impl;
+    impl->glfwWindow = glfwWin;
+    impl->next = system.m_impl->windowListHead;
+    if (system.m_impl->windowListHead != nullptr)
+    {
+        system.m_impl->windowListHead->prev = impl;
+    }
+    system.m_impl->windowListHead = impl;
+    ++system.m_impl->activeWindowCount;
+
+    int winW = 0;
+    int winH = 0;
+    glfwGetWindowSize(glfwWin, &winW, &winH);
+    impl->windowSize.x = winW > 0 ? static_cast<std::uint32_t>(winW) : 0U;
+    impl->windowSize.y = winH > 0 ? static_cast<std::uint32_t>(winH) : 0U;
+
+    int fbW = 0;
+    int fbH = 0;
+    glfwGetFramebufferSize(glfwWin, &fbW, &fbH);
+    impl->framebufferSize.x = fbW > 0 ? static_cast<std::uint32_t>(fbW) : 0U;
+    impl->framebufferSize.y = fbH > 0 ? static_cast<std::uint32_t>(fbH) : 0U;
+
+    float scaleX = 1.0F;
+    float scaleY = 1.0F;
+    glfwGetWindowContentScale(glfwWin, &scaleX, &scaleY);
+    impl->contentScale.x = scaleX;
+    impl->contentScale.y = scaleY;
+    impl->iconified = glfwGetWindowAttrib(glfwWin, GLFW_ICONIFIED) == GLFW_TRUE;
+
+    glfwSetWindowUserPointer(glfwWin, impl);
+    glfwSetKeyCallback(glfwWin, KeyCallback);
+    glfwSetMouseButtonCallback(glfwWin, MouseButtonCallback);
+    glfwSetCursorPosCallback(glfwWin, CursorPosCallback);
+    glfwSetScrollCallback(glfwWin, ScrollCallback);
+    glfwSetWindowFocusCallback(glfwWin, WindowFocusCallback);
+    glfwSetFramebufferSizeCallback(glfwWin, FramebufferSizeCallback);
+    glfwSetWindowSizeCallback(glfwWin, WindowSizeCallback);
+    glfwSetWindowIconifyCallback(glfwWin, WindowIconifyCallback);
+    glfwSetWindowContentScaleCallback(glfwWin, WindowContentScaleCallback);
+
+    return Window{impl};
+}
+
+Window::~Window() noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    if (m_impl->glfwWindow != nullptr)
+    {
+        glfwSetWindowUserPointer(m_impl->glfwWindow, nullptr);
+        glfwDestroyWindow(m_impl->glfwWindow);
+        m_impl->glfwWindow = nullptr;
+    }
+    UnlinkWindow(m_impl);
+    delete m_impl;
+    m_impl = nullptr;
+}
+
+Window::Window(Window&& other) noexcept : m_impl(other.m_impl)
+{
+    other.m_impl = nullptr;
+}
+
+Window& Window::operator=(Window&& other) noexcept
+{
+    if (this == &other)
+    {
+        return *this;
+    }
+    Window previous{m_impl};
+    m_impl = other.m_impl;
+    other.m_impl = nullptr;
+    return *this;
+}
+
+bool Window::IsValid() const noexcept
+{
+    return m_impl != nullptr && m_impl->glfwWindow != nullptr;
+}
+
+Core::NativeWindowHandle Window::GetNativeHandle() const noexcept
+{
+    Core::NativeWindowHandle handle;
+    if (m_impl == nullptr || m_impl->glfwWindow == nullptr || m_impl->system == nullptr)
+    {
+        return handle;
+    }
+#if defined(_WIN32)
+    if (m_impl->system->activeBackend == PlatformBackend::Win32)
+    {
+        HWND hwnd = glfwGetWin32Window(m_impl->glfwWindow);
+        if (hwnd != nullptr)
+        {
+            handle.system = Core::NativeWindowSystem::Win32;
+            handle.window = static_cast<void*>(hwnd);
+            // NOLINTNEXTLINE(performance-no-int-to-ptr) -- Win32 GetWindowLongPtrW returns HINSTANCE as LONG_PTR.
+            handle.display = reinterpret_cast<void*>(GetWindowLongPtrW(hwnd, GWLP_HINSTANCE));
+            handle.extra = 0U;
+        }
+    }
+#endif
+    return handle;
+}
+
+Core::Math::UInt2 Window::GetWindowSize() const noexcept
+{
+    return m_impl != nullptr ? m_impl->windowSize : Core::Math::UInt2{};
+}
+
+Core::Math::UInt2 Window::GetFramebufferSize() const noexcept
+{
+    return m_impl != nullptr ? m_impl->framebufferSize : Core::Math::UInt2{};
+}
+
+Core::Math::Vec2 Window::GetContentScale() const noexcept
+{
+    return m_impl != nullptr ? m_impl->contentScale : Core::Math::Vec2{1.0F, 1.0F};
+}
+
+bool Window::IsMinimized() const noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return false;
+    }
+    return m_impl->iconified || m_impl->framebufferSize.x == 0U || m_impl->framebufferSize.y == 0U;
+}
+
+bool Window::ConsumeFramebufferResize(Core::Math::UInt2& outSize) noexcept
+{
+    if (m_impl == nullptr || !m_impl->framebufferResized)
+    {
+        return false;
+    }
+    outSize = m_impl->framebufferSize;
+    m_impl->framebufferResized = false;
+    return true;
+}
+
+bool Window::ShouldClose() const noexcept
+{
+    if (m_impl == nullptr || m_impl->glfwWindow == nullptr)
+    {
+        return true;
+    }
+    return glfwWindowShouldClose(m_impl->glfwWindow) == GLFW_TRUE;
+}
+
+void Window::RequestClose() noexcept
+{
+    if (m_impl != nullptr && m_impl->glfwWindow != nullptr)
+    {
+        glfwSetWindowShouldClose(m_impl->glfwWindow, GLFW_TRUE);
+    }
+}
+
+Core::Result<void> Window::SetTitle(std::string_view title) noexcept
+{
+    if (m_impl == nullptr || m_impl->glfwWindow == nullptr)
+    {
+        return Core::MakeError(Core::ErrorCode::NotInitialized);
+    }
+    if (title.find('\0') != std::string_view::npos)
+    {
+        return MakePlatformError(PlatformError::InvalidUtf8Path);
+    }
+    auto validatedResult = Utf8String::FromView(title);
+    if (validatedResult.HasError())
+    {
+        return validatedResult.GetError();
+    }
+    const Utf8String validated = std::move(validatedResult.Value());
+    glfwSetWindowTitle(m_impl->glfwWindow, validated.CStr());
+    return Core::Result<void>{};
+}
+
+void Window::SetSize(std::uint32_t width, std::uint32_t height) noexcept
+{
+    if (m_impl == nullptr || m_impl->glfwWindow == nullptr || width == 0U || height == 0U)
+    {
+        return;
+    }
+    glfwSetWindowSize(m_impl->glfwWindow, static_cast<int>(width), static_cast<int>(height));
+}
+
+void Window::Show() noexcept
+{
+    if (m_impl != nullptr && m_impl->glfwWindow != nullptr)
+    {
+        glfwShowWindow(m_impl->glfwWindow);
+    }
+}
+
+void Window::Hide() noexcept
+{
+    if (m_impl != nullptr && m_impl->glfwWindow != nullptr)
+    {
+        glfwHideWindow(m_impl->glfwWindow);
+    }
+}
+
+void Window::SetCursorMode(CursorMode mode) noexcept
+{
+    if (m_impl == nullptr || m_impl->glfwWindow == nullptr)
+    {
+        return;
+    }
+    m_impl->cursorMode = mode;
+    m_impl->input.ResetCursorDeltaAnchor();
+
+    int glfwCursor = GLFW_CURSOR_NORMAL;
+    switch (mode)
+    {
+        case CursorMode::Normal:
+            glfwCursor = GLFW_CURSOR_NORMAL;
+            break;
+        case CursorMode::Hidden:
+            glfwCursor = GLFW_CURSOR_HIDDEN;
+            break;
+        case CursorMode::Locked:
+            glfwCursor = GLFW_CURSOR_DISABLED;
+            break;
+    }
+    glfwSetInputMode(m_impl->glfwWindow, GLFW_CURSOR, glfwCursor);
+    if (glfwRawMouseMotionSupported() == GLFW_TRUE)
+    {
+        glfwSetInputMode(m_impl->glfwWindow, GLFW_RAW_MOUSE_MOTION,
+                         mode == CursorMode::Locked ? GLFW_TRUE : GLFW_FALSE);
+    }
+}
+
+const InputState& Window::GetInput() const noexcept
+{
+    MJQ_ASSERT(m_impl != nullptr, "GetInput called on invalid Window.");
+    static const InputState emptyInput{};
+    return m_impl != nullptr ? m_impl->input : emptyInput;
+}
+
+InputState& Window::GetInput() noexcept
+{
+    MJQ_ASSERT(m_impl != nullptr, "GetInput called on invalid Window.");
+    static InputState fallbackInput{};
+    return m_impl != nullptr ? m_impl->input : fallbackInput;
+}
+} // namespace MJQ::Platform

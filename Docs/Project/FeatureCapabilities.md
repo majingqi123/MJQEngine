@@ -6,7 +6,7 @@ Status: Approved
 Owner: MJQ
 Created: 2026-12-17
 Updated: 2026-12-22
-Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006
+Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007
 ---
 
 # MJQEngine 功能实现现状
@@ -33,7 +33,7 @@ Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/Docume
 |---|---|---|
 | Platform | 窗口（GLFW）、输入（键盘、鼠标）、时间、文件系统 | **已实现**（2026-12-22 REQ-0007 验收通过，`ADR-0006`、`Platform.md`） |
 | Core | 日志、断言、内存管理、数学库、基础容器与工具、错误处理 | **已实现**（2026-12-18 REQ-0006 验收通过，`ADR-0005`、`Core.md`） |
-| RHI | 图形 API 抽象层 + OpenGL 后端 | **未实现** |
+| RHI | 图形 API 抽象层 + OpenGL 后端 | **已实现**（2026-12-22 REQ-0008 验收通过，`ADR-0007`、`RHI.md`） |
 | Renderer | 前向渲染管线、相机、网格、材质、纹理、着色器管理、天空盒、基础光照 | **未实现** |
 | Resource | 资源加载、缓存、生命周期管理（模型/图片格式） | **未实现** |
 | Scene | 场景、实体、组件、变换层级 | **未实现** |

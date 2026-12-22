@@ -316,7 +316,7 @@ def check_graphics_notes(ci_mode: bool) -> list[CheckResult]:
             CheckResult("E10", "Mesa llvmpipe", INFO, "Deferred until Phase 2 RHI/OpenGL backend (per REQ-0003)."),
         ]
     return [
-        CheckResult("E09", "GPU / Driver", INFO, "Manual verification required (OpenGL 4.5 DSA minimum)."),
+        CheckResult("E09", "GPU / Driver", INFO, "Manual verification required (OpenGL 4.3 Core minimum, optional 4.5+ DSA)."),
         CheckResult("E10", "Mesa llvmpipe", INFO, "CI-only; deferred until Phase 2 RHI/OpenGL backend."),
     ]
 

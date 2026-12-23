@@ -1,0 +1,406 @@
+#pragma once
+
+#include <MJQ/Core/Log.h>
+#include <MJQ/Core/Memory.h>
+#include <MJQ/Core/Result.h>
+#include <MJQ/Core/Types.h>
+#include <MJQ/EngineExport.h>
+#include <MJQ/RHI/CommandList.h>
+#include <MJQ/RHI/Pipeline.h>
+#include <MJQ/RHI/Resources.h>
+#include <MJQ/RHI/RhiError.h>
+#include <MJQ/RHI/RhiHandles.h>
+#include <MJQ/RHI/RhiTypes.h>
+#include <MJQ/RHI/SwapChain.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
+namespace MJQ::RHI
+{
+/**
+ * @brief Creation parameters for a Device.
+ *
+ * logger and allocator are borrowed and must outlive the Device when non-null.
+ * headless selects an offscreen Device that rejects CreateSwapChain.
+ */
+struct DeviceDesc
+{
+    BackendType backend = BackendType::OpenGL;
+    OpenGLVersion openGLVersion = OpenGLVersion::GL43;
+    bool headless = false;
+    bool enableValidation = false;
+    Core::Logger* logger = nullptr;
+    Core::Allocator* allocator = nullptr;
+};
+
+/**
+ * @brief Explicit GPU device that owns resources, swap chains, and command submission.
+ *
+ * All Device methods, including destruction, must run on the creating thread.
+ *
+ * @note Thread safety: Creating thread only.
+ */
+class MJQ_ENGINE_API Device
+{
+public:
+    /**
+     * @brief Reports whether a backend can be created on this platform.
+     * @param backend Backend to query.
+     * @return True for OpenGL on Windows; false for reserved backends.
+     * @note Thread safety: Thread-safe.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] static bool IsBackendSupported(BackendType backend) noexcept;
+
+    /**
+     * @brief Creates a Device for the requested backend and OpenGL version.
+     * @param desc Device creation parameters.
+     * @return Active Device, or Core::Error on unsupported backend, version, or context failure.
+     * @note Thread safety: The returned Device is bound to the creating thread.
+     * @note Errors: Returns BackendUnavailable, UnsupportedVersion, ContextCreationFailed, or OutOfMemory; noexcept.
+     */
+    [[nodiscard]] static Core::Result<Device> Create(const DeviceDesc& desc = {}) noexcept;
+
+    /**
+     * @brief Constructs an empty, invalid Device.
+     * @note Errors: Never fails; noexcept.
+     */
+    Device() noexcept = default;
+
+    /**
+     * @brief Waits for idle, releases leaked resources, and destroys the graphics context.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Never fails; noexcept.
+     */
+    ~Device() noexcept;
+
+    Device(const Device&) = delete;
+    Device& operator=(const Device&) = delete;
+
+    /**
+     * @brief Move-constructs from another Device, leaving other empty.
+     * @param other Source device.
+     * @note Errors: Never fails; noexcept.
+     */
+    Device(Device&& other) noexcept;
+
+    /**
+     * @brief Move-assigns from another Device, leaving other empty.
+     * @param other Source device.
+     * @return Reference to this device.
+     * @note Errors: Never fails; noexcept.
+     */
+    Device& operator=(Device&& other) noexcept;
+
+    /**
+     * @brief Creates a swap chain for a native window.
+     * @param desc Swap chain creation parameters.
+     * @return Swap chain handle, or Core::Error on headless Device, invalid window, duplicate HWND,
+     *         or incompatible format.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns SwapChainCreationFailed, UnsupportedFormat, or InvalidHandle; noexcept.
+     */
+    [[nodiscard]] Core::Result<SwapChainHandle> CreateSwapChain(const SwapChainDesc& desc) noexcept;
+
+    /**
+     * @brief Destroys a swap chain.
+     * @param swapChain Swap chain handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles are ignored; noexcept.
+     */
+    void DestroySwapChain(SwapChainHandle swapChain) noexcept;
+
+    /**
+     * @brief Creates a GPU buffer.
+     * @param desc Buffer creation parameters.
+     * @return Buffer handle, or Core::Error on invalid description or allocation failure.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns UnsupportedFormat, ResourceLimitExceeded, or OutOfMemory; noexcept.
+     */
+    [[nodiscard]] Core::Result<BufferHandle> CreateBuffer(const BufferDesc& desc) noexcept;
+
+    /**
+     * @brief Destroys a buffer.
+     * @param buffer Buffer handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles are ignored; noexcept.
+     */
+    void DestroyBuffer(BufferHandle buffer) noexcept;
+
+    /**
+     * @brief Creates a 2D or cube texture.
+     * @param desc Texture creation parameters.
+     * @return Texture handle, or Core::Error on invalid description or allocation failure.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns UnsupportedFormat, ResourceLimitExceeded, or OutOfMemory; noexcept.
+     */
+    [[nodiscard]] Core::Result<TextureHandle> CreateTexture(const TextureDesc& desc) noexcept;
+
+    /**
+     * @brief Destroys a texture and evicts cached framebuffers that referenced it.
+     * @param texture Texture handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles are ignored; noexcept.
+     */
+    void DestroyTexture(TextureHandle texture) noexcept;
+
+    /**
+     * @brief Creates a sampler.
+     * @param desc Sampler creation parameters.
+     * @return Sampler handle, or Core::Error on invalid description.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns ResourceLimitExceeded or OutOfMemory; noexcept.
+     */
+    [[nodiscard]] Core::Result<SamplerHandle> CreateSampler(const SamplerDesc& desc) noexcept;
+
+    /**
+     * @brief Destroys a sampler.
+     * @param sampler Sampler handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles are ignored; noexcept.
+     */
+    void DestroySampler(SamplerHandle sampler) noexcept;
+
+    /**
+     * @brief Compiles a shader module.
+     * @param desc Shader stage, format, and source bytes.
+     * @return Shader handle, or Core::Error on unsupported format or compile failure.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns UnsupportedFormat or ShaderCompileFailed; noexcept.
+     */
+    [[nodiscard]] Core::Result<ShaderHandle> CreateShader(const ShaderDesc& desc) noexcept;
+
+    /**
+     * @brief Destroys a shader module.
+     * @param shader Shader handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles are ignored; noexcept.
+     */
+    void DestroyShader(ShaderHandle shader) noexcept;
+
+    /**
+     * @brief Creates a bind group layout.
+     * @param desc Layout entries.
+     * @return Layout handle, or Core::Error on invalid description.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns ResourceLimitExceeded or OutOfMemory; noexcept.
+     */
+    [[nodiscard]] Core::Result<BindGroupLayoutHandle> CreateBindGroupLayout(const BindGroupLayoutDesc& desc) noexcept;
+
+    /**
+     * @brief Destroys a bind group layout.
+     * @param layout Layout handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles are ignored; noexcept.
+     */
+    void DestroyBindGroupLayout(BindGroupLayoutHandle layout) noexcept;
+
+    /**
+     * @brief Creates a bind group.
+     * @param desc Bind group resources.
+     * @return Bind group handle, or Core::Error on invalid handles or layout mismatch.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle, IncompatiblePipeline, or OutOfMemory; noexcept.
+     */
+    [[nodiscard]] Core::Result<BindGroupHandle> CreateBindGroup(const BindGroupDesc& desc) noexcept;
+
+    /**
+     * @brief Destroys a bind group.
+     * @param bindGroup Bind group handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles are ignored; noexcept.
+     */
+    void DestroyBindGroup(BindGroupHandle bindGroup) noexcept;
+
+    /**
+     * @brief Creates an immutable graphics pipeline.
+     * @param desc Pipeline description, including clip depth mode and attachment formats.
+     * @return Pipeline handle, or Core::Error on compile, layout, or clip-depth failure.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns PipelineCreationFailed, InvalidHandle, or UnsupportedClipDepthMode; noexcept.
+     */
+    [[nodiscard]] Core::Result<GraphicsPipelineHandle>
+    CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) noexcept;
+
+    /**
+     * @brief Destroys a graphics pipeline.
+     * @param pipeline Pipeline handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles are ignored; noexcept.
+     */
+    void DestroyGraphicsPipeline(GraphicsPipelineHandle pipeline) noexcept;
+
+    /**
+     * @brief Creates a fence.
+     * @param signaled True to create the fence already signaled.
+     * @return Fence handle, or Core::Error on allocation failure.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns OutOfMemory; noexcept.
+     */
+    [[nodiscard]] Core::Result<FenceHandle> CreateFence(bool signaled = false) noexcept;
+
+    /**
+     * @brief Destroys a fence.
+     * @param fence Fence handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles are ignored; noexcept.
+     */
+    void DestroyFence(FenceHandle fence) noexcept;
+
+    /**
+     * @brief Resizes a swap chain. A {0, 0} size marks the swap chain minimized and succeeds.
+     * @param swapChain Swap chain handle.
+     * @param width New width in pixels.
+     * @param height New height in pixels.
+     * @return Success, or Core::Error on invalid handle or resize failure.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle or SwapChainResizeFailed; noexcept.
+     */
+    [[nodiscard]] Core::Result<void> ResizeSwapChain(SwapChainHandle swapChain, std::uint32_t width,
+                                                     std::uint32_t height) noexcept;
+
+    /**
+     * @brief Enables or disables vertical sync for a swap chain.
+     * @param swapChain Swap chain handle.
+     * @param vsync True to wait for vertical blank.
+     * @return Success, or Core::Error on invalid handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle; noexcept.
+     */
+    [[nodiscard]] Core::Result<void> SetSwapChainVsync(SwapChainHandle swapChain, bool vsync) noexcept;
+
+    /**
+     * @brief Presents a swap chain. Minimized {0, 0} swap chains succeed as a no-op.
+     * @param swapChain Swap chain handle.
+     * @return Success, or Core::Error on invalid handle or present failure.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle or DeviceLost; noexcept.
+     */
+    [[nodiscard]] Core::Result<void> Present(SwapChainHandle swapChain) noexcept;
+
+    /**
+     * @brief Uploads bytes into a buffer.
+     * @param buffer Buffer handle.
+     * @param offset Destination byte offset.
+     * @param data Source bytes; borrowed only for this call.
+     * @return Success, or Core::Error on invalid handle or range.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle; noexcept.
+     */
+    [[nodiscard]] Core::Result<void> UpdateBuffer(BufferHandle buffer, std::uint64_t offset,
+                                                  std::span<const std::byte> data) noexcept;
+
+    /**
+     * @brief Uploads a top-down texel region into a texture mip/layer.
+     * @param texture Texture handle.
+     * @param region Source region; row 0 is the top of the image or cube face.
+     * @return Success, or Core::Error on invalid handle or region.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle or UnsupportedFormat; noexcept.
+     */
+    [[nodiscard]] Core::Result<void> UpdateTexture(TextureHandle texture, const TextureDataRegion& region) noexcept;
+
+    /**
+     * @brief Generates the full mip chain from mip 0.
+     * @param texture Texture handle.
+     * @return Success, or Core::Error on invalid handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle; noexcept.
+     */
+    [[nodiscard]] Core::Result<void> GenerateMipmaps(TextureHandle texture) noexcept;
+
+    /**
+     * @brief Reads a texture mip/layer back into CPU memory in top-down row order.
+     * @param texture Texture handle.
+     * @param mipLevel Mip level to read.
+     * @param arrayLayer Cube face or 0 for Tex2D.
+     * @param outBytes Destination bytes; borrowed only for this call.
+     * @return Success, or Core::Error on invalid handle, insufficient output size, allocation failure,
+     *         or lost context.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle, OutOfMemory, or DeviceLost; noexcept.
+     */
+    [[nodiscard]] Core::Result<void> ReadbackTexture(TextureHandle texture, std::uint32_t mipLevel,
+                                                     std::uint32_t arrayLayer, std::span<std::byte> outBytes) noexcept;
+
+    /**
+     * @brief Validates and submits a recorded command list, optionally signaling a fence.
+     * @param commandList Ended command list with no sticky recording error.
+     * @param signalFence Invalid handle, or a live unsignaled fence owned by this Device.
+     * @return Success, or Core::Error if pre-validation rejects the submission.
+     * @note Failed submissions do not replay recorded commands or modify GPU resources.
+     *       Pre-validation may observe completion of a live signal fence.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns CommandListInvalidState, InvalidHandle, or IncompatiblePipeline; noexcept.
+     */
+    [[nodiscard]] Core::Result<void> Submit(const CommandList& commandList,
+                                            FenceHandle signalFence = FenceHandle::Invalid()) noexcept;
+
+    /**
+     * @brief Returns the current fence status.
+     * @param fence Fence handle.
+     * @return Signaled, Unsignaled, or Invalid.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Invalid handles return FenceStatus::Invalid; noexcept.
+     */
+    [[nodiscard]] FenceStatus GetFenceStatus(FenceHandle fence) const noexcept;
+
+    /**
+     * @brief Waits until a fence is signaled or the timeout expires.
+     * @param fence Fence handle.
+     * @param timeoutNanoseconds 0 polls without blocking; UINT64_MAX waits until signaled.
+     * @return True if signaled, false if the wait timed out, or Core::Error on invalid handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle; noexcept.
+     */
+    [[nodiscard]] Core::Result<bool> WaitForFence(FenceHandle fence,
+                                                  std::uint64_t timeoutNanoseconds = UINT64_MAX) noexcept;
+
+    /**
+     * @brief Resets a signaled fence so it can be submitted again.
+     * @param fence Fence handle.
+     * @return Success, or Core::Error on invalid handle.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Returns InvalidHandle; noexcept.
+     * @note Unsignaled fences, including in-flight fences, are a no-op.
+     */
+    [[nodiscard]] Core::Result<void> ResetFence(FenceHandle fence) noexcept;
+
+    /**
+     * @brief Blocks until the device has finished all submitted GPU work.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Never fails; noexcept.
+     */
+    void WaitIdle() noexcept;
+
+    /**
+     * @brief Returns identity information for the active GPU and API.
+     * @return DeviceInfo reference valid for the lifetime of this Device.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] const DeviceInfo& GetInfo() const noexcept;
+
+    /**
+     * @brief Returns capability bits and limits for the active Device.
+     * @return DeviceCapabilities reference valid for the lifetime of this Device.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] const DeviceCapabilities& GetCapabilities() const noexcept;
+
+    /**
+     * @brief Returns the last diagnostic message recorded by this Device.
+     * @return Null-terminated string, or empty string when no diagnostic is stored.
+     * @note Thread safety: Creating thread only.
+     * @note Errors: Never fails; noexcept.
+     */
+    [[nodiscard]] const char* GetLastDiagnosticMessage() const noexcept;
+
+private:
+    struct Impl;
+    Impl* m_impl = nullptr;
+};
+} // namespace MJQ::RHI

@@ -5,7 +5,7 @@ ReadWhen: 承担任务拆分、编码、构建、测试和交付工作时
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-22
+Updated: 2026-12-23
 Related: ../Workflow.md, Reviewer.md
 ---
 
@@ -37,7 +37,7 @@ Related: ../Workflow.md, Reviewer.md
    - 已优先复用现有设施，无硬编码特判、吞错、半初始化或悬空资源；
    - 满足公共头文件纯 ASCII / 零第三方与平台头泄漏、`MJQ_ENGINE_API` 零 `C4251` ABI、E1 禁异常/RTTI 与 `noexcept`；
    - 已实际执行适用的静态/动态构建、`ctest`、`Tests/ConsumerTest`、`Scripts/CheckCode.py`、`Scripts/CheckDocs.py` 与 `Scripts/GenerateDocIndex.py --check`，零未处理警告或失败。
-7. **独立审查与整改（M、L 级必做）**：将最新 Diff、已批准方案、相关架构规范与测试证据交给独立上下文审查者，按 `AI/Roles/Reviewer.md` 七维度标准审查（跨会话或外部模型多轮审查时，可生成 `Work/Tasks/<Feature>/.CodeReview-<Feature>.md` 写入评审提示词与轮次信息，并由审查会话写回结果）；修复全部“必须修改”项、重跑受影响的测试与检查并将新 Diff 重新交独立审查者复核通过，对“建议修改”项逐项采纳或说明不采纳理由（最多 3 轮，仍未收敛则停止并上报），审查闭环后将审查与整改记录如实写入 `DevelopmentReport.md` 并删除临时中转文件。
+7. **独立审查与整改（M、L 级必做）**：先告知负责人（说明审查对象与 Diff 范围、拟使用异源模型或独立新会话方式、审查重点）并获同意后，将最新 Diff、已批准方案、相关架构规范与测试证据交给**异源模型或独立新会话**审查者，按 `AI/Roles/Reviewer.md` 七维度标准审查（跨会话或异源模型多轮审查时，生成 `Work/Tasks/<Feature>/.CodeReview-<Feature>.md` 写入评审提示词与轮次信息，并由审查会话写回结果；不默认使用子代理替代正式审查）；修复全部“必须修改”项、重跑受影响的测试与检查并将新 Diff 重新交异源模型或独立新会话复核通过，对“建议修改”项逐项采纳或说明不采纳理由（最多 3 轮，仍未收敛则停止并上报），审查闭环后将审查与整改记录如实写入 `DevelopmentReport.md` 并删除临时中转文件。
 8. 做文档影响评估，按审批边界更新需要更新的文档，按模板生成交付物提交交付关卡。
 
 ## 产出要求

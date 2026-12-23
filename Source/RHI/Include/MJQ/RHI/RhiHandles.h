@@ -1,0 +1,88 @@
+#pragma once
+
+#include <MJQ/Core/Handle.h>
+
+namespace MJQ::RHI
+{
+/**
+ * @brief Phantom tag for swap-chain generational handles.
+ */
+struct SwapChainTag
+{
+};
+
+/**
+ * @brief Phantom tag for buffer generational handles.
+ */
+struct BufferTag
+{
+};
+
+/**
+ * @brief Phantom tag for texture generational handles.
+ */
+struct TextureTag
+{
+};
+
+/**
+ * @brief Phantom tag for sampler generational handles.
+ */
+struct SamplerTag
+{
+};
+
+/**
+ * @brief Phantom tag for shader generational handles.
+ */
+struct ShaderTag
+{
+};
+
+/**
+ * @brief Phantom tag for bind-group-layout generational handles.
+ */
+struct BindGroupLayoutTag
+{
+};
+
+/**
+ * @brief Phantom tag for bind-group generational handles.
+ */
+struct BindGroupTag
+{
+};
+
+/**
+ * @brief Phantom tag for graphics-pipeline generational handles.
+ */
+struct GraphicsPipelineTag
+{
+};
+
+/**
+ * @brief Phantom tag for fence generational handles.
+ */
+struct FenceTag
+{
+};
+
+/** @brief 64-bit generational handle identifying a swap chain owned by a Device. */
+using SwapChainHandle = Core::Handle<SwapChainTag>;
+/** @brief 64-bit generational handle identifying a buffer owned by a Device. */
+using BufferHandle = Core::Handle<BufferTag>;
+/** @brief 64-bit generational handle identifying a texture owned by a Device. */
+using TextureHandle = Core::Handle<TextureTag>;
+/** @brief 64-bit generational handle identifying a sampler owned by a Device. */
+using SamplerHandle = Core::Handle<SamplerTag>;
+/** @brief 64-bit generational handle identifying a shader owned by a Device. */
+using ShaderHandle = Core::Handle<ShaderTag>;
+/** @brief 64-bit generational handle identifying a bind group layout owned by a Device. */
+using BindGroupLayoutHandle = Core::Handle<BindGroupLayoutTag>;
+/** @brief 64-bit generational handle identifying a bind group owned by a Device. */
+using BindGroupHandle = Core::Handle<BindGroupTag>;
+/** @brief 64-bit generational handle identifying a graphics pipeline owned by a Device. */
+using GraphicsPipelineHandle = Core::Handle<GraphicsPipelineTag>;
+/** @brief 64-bit generational handle identifying a fence owned by a Device. */
+using FenceHandle = Core::Handle<FenceTag>;
+} // namespace MJQ::RHI

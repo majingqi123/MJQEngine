@@ -64,3 +64,41 @@ target_link_libraries(MJQPlatformTests
 )
 
 catch_discover_tests(MJQPlatformTests)
+
+add_executable(MJQRHITests
+    RHI/RhiCPUUnitTests.cpp
+    RHI/RhiOpenGLTests.cpp
+)
+
+set_target_properties(MJQRHITests PROPERTIES
+    CXX_EXTENSIONS OFF
+)
+
+target_link_libraries(MJQRHITests
+    PRIVATE
+        MJQ::Engine
+        Catch2::Catch2WithMain
+        "$<BUILD_INTERFACE:MJQBuildOptions>"
+        $<$<BOOL:${WIN32}>:$<BUILD_INTERFACE:MJQPlatformOptions>>
+)
+
+catch_discover_tests(MJQRHITests)
+
+add_executable(MJQDebugTests
+    Debug/DebugLifecycleAndOutputTests.cpp
+    Debug/DebugStatsTests.cpp
+    Debug/DebugDrawTests.cpp
+)
+
+set_target_properties(MJQDebugTests PROPERTIES
+    CXX_EXTENSIONS OFF
+)
+
+target_link_libraries(MJQDebugTests
+    PRIVATE
+        MJQ::Engine
+        Catch2::Catch2WithMain
+        "$<BUILD_INTERFACE:MJQBuildOptions>"
+)
+
+catch_discover_tests(MJQDebugTests)

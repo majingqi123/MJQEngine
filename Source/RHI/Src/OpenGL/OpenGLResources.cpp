@@ -1,0 +1,1177 @@
+#include <MJQ/Core/Error.h>
+#include <MJQ/Core/Log.h>
+#include <MJQ/Core/Math/MathCommon.h>
+#include <MJQ/RHI/RhiError.h>
+
+#include <cstdint>
+#include <cstring>
+
+#include "OpenGLDevice.h"
+
+namespace MJQ::RHI
+{
+namespace
+{
+constexpr std::uint32_t kInitialPoolCapacity = 8U;
+constexpr std::uint32_t kMaxPoolCapacity = 65536U;
+
+template <typename Slot>
+[[nodiscard]] bool EnsurePoolCapacity(Core::Allocator& allocator, ResourcePool<Slot>& pool,
+                                      std::uint32_t requiredCapacity) noexcept
+{
+    if (requiredCapacity <= pool.capacity)
+    {
+        return true;
+    }
+    if (requiredCapacity > kMaxPoolCapacity)
+    {
+        return false;
+    }
+
+    std::uint32_t newCapacity = pool.capacity == 0U ? kInitialPoolCapacity : pool.capacity;
+    while (newCapacity < requiredCapacity)
+    {
+        if (newCapacity > (kMaxPoolCapacity / 2U))
+        {
+            newCapacity = requiredCapacity;
+            break;
+        }
+        newCapacity *= 2U;
+    }
+
+    const std::size_t newBytes = static_cast<std::size_t>(newCapacity) * sizeof(Slot);
+    void* memory = allocator.Allocate(newBytes, alignof(Slot));
+    if (memory == nullptr)
+    {
+        return false;
+    }
+    auto* newSlots = static_cast<Slot*>(memory);
+    for (std::uint32_t index = 0U; index < newCapacity; ++index)
+    {
+        newSlots[index] = Slot{};
+        newSlots[index].generation = pool.initialGeneration;
+    }
+    if (pool.slots != nullptr && pool.capacity > 0U)
+    {
+        for (std::uint32_t index = 0U; index < pool.capacity; ++index)
+        {
+            newSlots[index] = pool.slots[index];
+        }
+        allocator.Deallocate(pool.slots, static_cast<std::size_t>(pool.capacity) * sizeof(Slot), alignof(Slot));
+    }
+    pool.slots = newSlots;
+    pool.capacity = newCapacity;
+    return true;
+}
+
+template <typename Slot> void ReleasePool(Core::Allocator* allocator, ResourcePool<Slot>& pool) noexcept
+{
+    if (allocator != nullptr && pool.slots != nullptr)
+    {
+        allocator->Deallocate(pool.slots, static_cast<std::size_t>(pool.capacity) * sizeof(Slot), alignof(Slot));
+    }
+    pool = ResourcePool<Slot>{};
+}
+
+template <typename Slot, typename Tag>
+[[nodiscard]] bool AllocateSlot(Core::Allocator& allocator, ResourcePool<Slot>& pool, std::uint32_t& outIndex) noexcept
+{
+    for (std::uint32_t index = 0U; index < pool.capacity; ++index)
+    {
+        if (IsSlotAvailable(pool.slots[index]))
+        {
+            outIndex = index;
+            return true;
+        }
+    }
+    if (!EnsurePoolCapacity(allocator, pool, pool.capacity + 1U))
+    {
+        return false;
+    }
+    for (std::uint32_t index = 0U; index < pool.capacity; ++index)
+    {
+        if (IsSlotAvailable(pool.slots[index]))
+        {
+            outIndex = index;
+            return true;
+        }
+    }
+    return false;
+}
+
+template <typename Slot> void ReleaseSlot(ResourcePool<Slot>& pool, Slot& slot) noexcept
+{
+    slot.occupied = false;
+    AdvanceOrRetireSlotGeneration(slot);
+    if (pool.liveCount > 0U)
+    {
+        --pool.liveCount;
+    }
+}
+
+[[nodiscard]] std::uint32_t MipExtent(std::uint32_t base, std::uint32_t mipLevel) noexcept
+{
+    const std::uint32_t extent = base >> mipLevel;
+    return extent == 0U ? 1U : extent;
+}
+
+[[nodiscard]] GLenum MapCompareOp(CompareOp op) noexcept
+{
+    switch (op)
+    {
+        case CompareOp::Never:
+            return GL_NEVER;
+        case CompareOp::Less:
+            return GL_LESS;
+        case CompareOp::Equal:
+            return GL_EQUAL;
+        case CompareOp::LessEqual:
+            return GL_LEQUAL;
+        case CompareOp::Greater:
+            return GL_GREATER;
+        case CompareOp::NotEqual:
+            return GL_NOTEQUAL;
+        case CompareOp::GreaterEqual:
+            return GL_GEQUAL;
+        case CompareOp::AlwaysPass:
+            return GL_ALWAYS;
+        default:
+            return GL_LEQUAL;
+    }
+}
+
+[[nodiscard]] GLenum MapAddressMode(AddressMode mode) noexcept
+{
+    switch (mode)
+    {
+        case AddressMode::Repeat:
+            return GL_REPEAT;
+        case AddressMode::MirroredRepeat:
+            return GL_MIRRORED_REPEAT;
+        case AddressMode::ClampToEdge:
+        default:
+            return GL_CLAMP_TO_EDGE;
+    }
+}
+
+[[nodiscard]] GLenum MapMinFilter(FilterMode minFilter, FilterMode mipFilter) noexcept
+{
+    if (minFilter == FilterMode::Nearest && mipFilter == FilterMode::Nearest)
+    {
+        return GL_NEAREST_MIPMAP_NEAREST;
+    }
+    if (minFilter == FilterMode::Nearest && mipFilter == FilterMode::Linear)
+    {
+        return GL_NEAREST_MIPMAP_LINEAR;
+    }
+    if (minFilter == FilterMode::Linear && mipFilter == FilterMode::Nearest)
+    {
+        return GL_LINEAR_MIPMAP_NEAREST;
+    }
+    return GL_LINEAR_MIPMAP_LINEAR;
+}
+
+[[nodiscard]] GLenum MapMagFilter(FilterMode magFilter) noexcept
+{
+    return magFilter == FilterMode::Nearest ? GL_NEAREST : GL_LINEAR;
+}
+
+void FlipRows(std::byte* destination, const std::byte* source, std::uint32_t height, std::uint32_t srcRowPitch,
+              std::uint32_t dstRowPitch, std::uint32_t packedRowBytes) noexcept
+{
+    for (std::uint32_t row = 0U; row < height; ++row)
+    {
+        const std::uint32_t srcRow = row;
+        const std::uint32_t dstRow = height - 1U - row;
+        std::memcpy(destination + (static_cast<std::size_t>(dstRow) * dstRowPitch),
+                    source + (static_cast<std::size_t>(srcRow) * srcRowPitch), packedRowBytes);
+    }
+}
+
+[[nodiscard]] bool CopyShaderInfoLog(GladGLContext& gl, GLuint object, bool isProgram, char* destination,
+                                     std::size_t capacity) noexcept
+{
+    if (destination == nullptr || capacity == 0U)
+    {
+        return false;
+    }
+    destination[0] = '\0';
+    GLsizei written = 0;
+    if (isProgram)
+    {
+        gl.GetProgramInfoLog(object, static_cast<GLsizei>(capacity), &written, destination);
+    }
+    else
+    {
+        gl.GetShaderInfoLog(object, static_cast<GLsizei>(capacity), &written, destination);
+    }
+    destination[capacity - 1U] = '\0';
+    return written > 0;
+}
+} // namespace
+
+bool Device::Impl::EnsureStagingCapacity(std::size_t requiredBytes) noexcept
+{
+    if (requiredBytes <= stagingCapacity)
+    {
+        return true;
+    }
+    if (allocator == nullptr)
+    {
+        return false;
+    }
+    std::size_t newCapacity = stagingCapacity == 0U ? 4096U : stagingCapacity;
+    while (newCapacity < requiredBytes)
+    {
+        if (newCapacity > (static_cast<std::size_t>(-1) / 2U))
+        {
+            newCapacity = requiredBytes;
+            break;
+        }
+        newCapacity *= 2U;
+    }
+    void* memory = allocator->Allocate(newCapacity, alignof(std::max_align_t));
+    if (memory == nullptr)
+    {
+        return false;
+    }
+    if (stagingBytes != nullptr)
+    {
+        allocator->Deallocate(stagingBytes, stagingCapacity, alignof(std::max_align_t));
+    }
+    stagingBytes = static_cast<std::byte*>(memory);
+    stagingCapacity = newCapacity;
+    return true;
+}
+
+void Device::Impl::ReleaseStaging() noexcept
+{
+    if (allocator != nullptr && stagingBytes != nullptr)
+    {
+        allocator->Deallocate(stagingBytes, stagingCapacity, alignof(std::max_align_t));
+    }
+    stagingBytes = nullptr;
+    stagingCapacity = 0U;
+}
+
+void Device::Impl::LatchFence(FenceSlot& slot) noexcept
+{
+    if (slot.signaled || slot.sync == nullptr)
+    {
+        return;
+    }
+    if (!MakeCurrentDummy())
+    {
+        return;
+    }
+    GLint status = 0;
+    gl.GetSynciv(slot.sync, GL_SYNC_STATUS, 1, nullptr, &status);
+    if (status == GL_SIGNALED)
+    {
+        slot.signaled = true;
+    }
+}
+
+void Device::Impl::DestroyAllGpuResources() noexcept
+{
+    DestroyFramebufferCache();
+    if (ops == nullptr)
+    {
+        return;
+    }
+
+    if (pipelines.liveCount > 0U || buffers.liveCount > 0U || textures.liveCount > 0U || samplers.liveCount > 0U ||
+        shaders.liveCount > 0U || bindGroupLayouts.liveCount > 0U || bindGroups.liveCount > 0U || fences.liveCount > 0U)
+    {
+        MJQ_LOG_WARNING(logger, "RHI.OpenGL", "Device destroyed with live GPU resources");
+    }
+
+    if (pipelines.slots != nullptr)
+    {
+        for (std::uint32_t index = 0U; index < pipelines.capacity; ++index)
+        {
+            PipelineSlot& slot = pipelines.slots[index];
+            if (!slot.occupied)
+            {
+                continue;
+            }
+            ops->destroyVertexArray(gl, slot.vao);
+            if (slot.program != 0U)
+            {
+                gl.DeleteProgram(slot.program);
+            }
+            slot = PipelineSlot{};
+        }
+    }
+    if (bindGroups.slots != nullptr)
+    {
+        for (std::uint32_t index = 0U; index < bindGroups.capacity; ++index)
+        {
+            bindGroups.slots[index] = BindGroupSlot{};
+        }
+    }
+    if (bindGroupLayouts.slots != nullptr)
+    {
+        for (std::uint32_t index = 0U; index < bindGroupLayouts.capacity; ++index)
+        {
+            bindGroupLayouts.slots[index] = BindGroupLayoutSlot{};
+        }
+    }
+    if (shaders.slots != nullptr)
+    {
+        for (std::uint32_t index = 0U; index < shaders.capacity; ++index)
+        {
+            ShaderSlot& slot = shaders.slots[index];
+            if (slot.occupied && slot.id != 0U)
+            {
+                gl.DeleteShader(slot.id);
+            }
+            slot = ShaderSlot{};
+        }
+    }
+    if (samplers.slots != nullptr)
+    {
+        for (std::uint32_t index = 0U; index < samplers.capacity; ++index)
+        {
+            SamplerSlot& slot = samplers.slots[index];
+            if (slot.occupied)
+            {
+                ops->destroySampler(gl, slot.id);
+            }
+            slot = SamplerSlot{};
+        }
+    }
+    if (textures.slots != nullptr)
+    {
+        for (std::uint32_t index = 0U; index < textures.capacity; ++index)
+        {
+            TextureSlot& slot = textures.slots[index];
+            if (slot.occupied)
+            {
+                ops->destroyTexture(gl, slot.id);
+            }
+            slot = TextureSlot{};
+        }
+    }
+    if (buffers.slots != nullptr)
+    {
+        for (std::uint32_t index = 0U; index < buffers.capacity; ++index)
+        {
+            BufferSlot& slot = buffers.slots[index];
+            if (slot.occupied)
+            {
+                ops->destroyBuffer(gl, slot.id);
+            }
+            slot = BufferSlot{};
+        }
+    }
+    if (fences.slots != nullptr)
+    {
+        for (std::uint32_t index = 0U; index < fences.capacity; ++index)
+        {
+            FenceSlot& slot = fences.slots[index];
+            if (slot.occupied && slot.sync != nullptr)
+            {
+                gl.DeleteSync(slot.sync);
+            }
+            slot = FenceSlot{};
+        }
+    }
+
+    ReleasePool(allocator, pipelines);
+    ReleasePool(allocator, bindGroups);
+    ReleasePool(allocator, bindGroupLayouts);
+    ReleasePool(allocator, shaders);
+    ReleasePool(allocator, samplers);
+    ReleasePool(allocator, textures);
+    ReleasePool(allocator, buffers);
+    ReleasePool(allocator, fences);
+    ReleaseStaging();
+}
+
+Core::Result<BufferHandle> Device::CreateBuffer(const BufferDesc& desc) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("CreateBuffer");
+    if (desc.sizeBytes == 0U)
+    {
+        m_impl->SetDiagnostic("Buffer size must be greater than zero");
+        return MakeRhiError(RhiError::ResourceLimitExceeded);
+    }
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+
+    std::uint32_t index = 0U;
+    if (!AllocateSlot<BufferSlot, BufferTag>(*m_impl->allocator, m_impl->buffers, index))
+    {
+        return m_impl->buffers.capacity >= kMaxPoolCapacity ? MakeRhiError(RhiError::ResourceLimitExceeded)
+                                                            : Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+
+    GLuint id = 0U;
+    m_impl->ops->createBuffer(m_impl->gl, id, desc.sizeBytes, desc.initialData);
+    if (id == 0U)
+    {
+        return Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+
+    BufferSlot& slot = m_impl->buffers.slots[index];
+    slot.occupied = true;
+    slot.id = id;
+    slot.sizeBytes = desc.sizeBytes;
+    slot.usage = desc.usage;
+    ++m_impl->buffers.liveCount;
+    return BufferHandle::Pack(index, slot.generation);
+}
+
+void Device::DestroyBuffer(BufferHandle buffer) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("DestroyBuffer");
+    BufferSlot* slot = FindSlot<BufferSlot, BufferTag>(m_impl->buffers, buffer);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    (void)m_impl->MakeCurrentDummy();
+    m_impl->ops->destroyBuffer(m_impl->gl, slot->id);
+    slot->id = 0U;
+    slot->sizeBytes = 0U;
+    ReleaseSlot(m_impl->buffers, *slot);
+}
+
+Core::Result<TextureHandle> Device::CreateTexture(const TextureDesc& desc) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("CreateTexture");
+    const GLFormatMapping mapping = MapFormatToGL(desc.format);
+    if (!mapping.valid || desc.width == 0U || desc.height == 0U || desc.mipLevels == 0U)
+    {
+        return MakeRhiError(RhiError::UnsupportedFormat);
+    }
+    if (desc.dimension == TextureDimension::TexCube && desc.width != desc.height)
+    {
+        m_impl->SetDiagnostic("Cube textures must be square");
+        return MakeRhiError(RhiError::UnsupportedFormat);
+    }
+    if (desc.width > m_impl->capabilities.maxTextureDimension2D ||
+        (desc.dimension == TextureDimension::TexCube && desc.width > m_impl->capabilities.maxTextureDimensionCube))
+    {
+        return MakeRhiError(RhiError::ResourceLimitExceeded);
+    }
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+
+    std::uint32_t index = 0U;
+    if (!AllocateSlot<TextureSlot, TextureTag>(*m_impl->allocator, m_impl->textures, index))
+    {
+        return m_impl->textures.capacity >= kMaxPoolCapacity ? MakeRhiError(RhiError::ResourceLimitExceeded)
+                                                             : Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+
+    const GLenum target = desc.dimension == TextureDimension::TexCube ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
+    GLuint id = 0U;
+    m_impl->ops->createTexture(m_impl->gl, id, target, mapping.internalFormat, static_cast<GLsizei>(desc.width),
+                               static_cast<GLsizei>(desc.height), static_cast<GLsizei>(desc.mipLevels));
+    if (id == 0U)
+    {
+        return Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+
+    TextureSlot& slot = m_impl->textures.slots[index];
+    slot.occupied = true;
+    slot.id = id;
+    slot.target = target;
+    slot.desc = desc;
+    ++m_impl->textures.liveCount;
+    return TextureHandle::Pack(index, slot.generation);
+}
+
+void Device::DestroyTexture(TextureHandle texture) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("DestroyTexture");
+    TextureSlot* slot = FindSlot<TextureSlot, TextureTag>(m_impl->textures, texture);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    (void)m_impl->MakeCurrentDummy();
+    m_impl->EvictFramebuffersForTexture(slot->id);
+    m_impl->ops->destroyTexture(m_impl->gl, slot->id);
+    slot->id = 0U;
+    ReleaseSlot(m_impl->textures, *slot);
+}
+
+Core::Result<SamplerHandle> Device::CreateSampler(const SamplerDesc& desc) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("CreateSampler");
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+
+    std::uint32_t index = 0U;
+    if (!AllocateSlot<SamplerSlot, SamplerTag>(*m_impl->allocator, m_impl->samplers, index))
+    {
+        return m_impl->samplers.capacity >= kMaxPoolCapacity ? MakeRhiError(RhiError::ResourceLimitExceeded)
+                                                             : Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+
+    GLuint id = 0U;
+    m_impl->ops->createSampler(m_impl->gl, id);
+    if (id == 0U)
+    {
+        return Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+    float anisotropy = desc.maxAnisotropy;
+    if (!m_impl->capabilities.supportsAnisotropy || anisotropy < 1.0F)
+    {
+        anisotropy = 1.0F;
+    }
+    if (anisotropy > m_impl->capabilities.maxAnisotropy)
+    {
+        anisotropy = m_impl->capabilities.maxAnisotropy;
+    }
+    m_impl->ops->configureSampler(m_impl->gl, id, MapMinFilter(desc.minFilter, desc.mipFilter),
+                                  MapMagFilter(desc.magFilter), MapAddressMode(desc.addressU),
+                                  MapAddressMode(desc.addressV), MapAddressMode(desc.addressW), desc.compareEnabled,
+                                  MapCompareOp(desc.compareOp), anisotropy, desc.minLod, desc.maxLod);
+
+    SamplerSlot& slot = m_impl->samplers.slots[index];
+    slot.occupied = true;
+    slot.id = id;
+    ++m_impl->samplers.liveCount;
+    return SamplerHandle::Pack(index, slot.generation);
+}
+
+void Device::DestroySampler(SamplerHandle sampler) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("DestroySampler");
+    SamplerSlot* slot = FindSlot<SamplerSlot, SamplerTag>(m_impl->samplers, sampler);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    (void)m_impl->MakeCurrentDummy();
+    m_impl->ops->destroySampler(m_impl->gl, slot->id);
+    slot->id = 0U;
+    ReleaseSlot(m_impl->samplers, *slot);
+}
+
+Core::Result<ShaderHandle> Device::CreateShader(const ShaderDesc& desc) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("CreateShader");
+    if (desc.format != ShaderFormat::GlslSource)
+    {
+        return MakeRhiError(RhiError::UnsupportedFormat);
+    }
+    if (desc.code == nullptr || desc.codeSize == 0U)
+    {
+        m_impl->SetDiagnostic("Shader source is empty");
+        return MakeRhiError(RhiError::ShaderCompileFailed);
+    }
+    if (desc.stage != ShaderStage::Vertex && desc.stage != ShaderStage::Fragment)
+    {
+        return MakeRhiError(RhiError::UnsupportedFormat);
+    }
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+
+    const std::size_t sourceBytes = desc.codeSize + 1U;
+    void* sourceMemory = m_impl->allocator->Allocate(sourceBytes, 1U);
+    if (sourceMemory == nullptr)
+    {
+        return Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+    auto* source = static_cast<char*>(sourceMemory);
+    std::memcpy(source, desc.code, desc.codeSize);
+    source[desc.codeSize] = '\0';
+
+    const GLenum shaderType = desc.stage == ShaderStage::Vertex ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER;
+    const GLuint shaderId = m_impl->gl.CreateShader(shaderType);
+    const GLchar* sourcePtr = source;
+    m_impl->gl.ShaderSource(shaderId, 1, &sourcePtr, nullptr);
+    m_impl->gl.CompileShader(shaderId);
+    m_impl->allocator->Deallocate(sourceMemory, sourceBytes, 1U);
+
+    GLint compiled = 0;
+    m_impl->gl.GetShaderiv(shaderId, GL_COMPILE_STATUS, &compiled);
+    if (compiled == GL_FALSE)
+    {
+        (void)CopyShaderInfoLog(m_impl->gl, shaderId, false, m_impl->lastDiagnostic, sizeof(m_impl->lastDiagnostic));
+        m_impl->gl.DeleteShader(shaderId);
+        return MakeRhiError(RhiError::ShaderCompileFailed);
+    }
+
+    std::uint32_t index = 0U;
+    if (!AllocateSlot<ShaderSlot, ShaderTag>(*m_impl->allocator, m_impl->shaders, index))
+    {
+        m_impl->gl.DeleteShader(shaderId);
+        return m_impl->shaders.capacity >= kMaxPoolCapacity ? MakeRhiError(RhiError::ResourceLimitExceeded)
+                                                            : Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+    ShaderSlot& slot = m_impl->shaders.slots[index];
+    slot.occupied = true;
+    slot.id = shaderId;
+    slot.stage = desc.stage;
+    ++m_impl->shaders.liveCount;
+    return ShaderHandle::Pack(index, slot.generation);
+}
+
+void Device::DestroyShader(ShaderHandle shader) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("DestroyShader");
+    ShaderSlot* slot = FindSlot<ShaderSlot, ShaderTag>(m_impl->shaders, shader);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    (void)m_impl->MakeCurrentDummy();
+    if (slot->id != 0U)
+    {
+        m_impl->gl.DeleteShader(slot->id);
+    }
+    slot->id = 0U;
+    ReleaseSlot(m_impl->shaders, *slot);
+}
+
+Core::Result<BindGroupLayoutHandle> Device::CreateBindGroupLayout(const BindGroupLayoutDesc& desc) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("CreateBindGroupLayout");
+    if (desc.entryCount > kMaxBindingsPerGroup)
+    {
+        return MakeRhiError(RhiError::ResourceLimitExceeded);
+    }
+    bool seen[kMaxBindingsPerGroup] = {};
+    for (std::uint32_t index = 0U; index < desc.entryCount; ++index)
+    {
+        const BindGroupLayoutEntry& entry = desc.entries[index];
+        if (entry.binding >= kMaxBindingsPerGroup || seen[entry.binding])
+        {
+            m_impl->SetDiagnostic("Bind group layout binding is invalid or duplicated");
+            return MakeRhiError(RhiError::ResourceLimitExceeded);
+        }
+        seen[entry.binding] = true;
+    }
+
+    std::uint32_t index = 0U;
+    if (!AllocateSlot<BindGroupLayoutSlot, BindGroupLayoutTag>(*m_impl->allocator, m_impl->bindGroupLayouts, index))
+    {
+        return m_impl->bindGroupLayouts.capacity >= kMaxPoolCapacity ? MakeRhiError(RhiError::ResourceLimitExceeded)
+                                                                     : Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+    BindGroupLayoutSlot& slot = m_impl->bindGroupLayouts.slots[index];
+    slot.occupied = true;
+    slot.desc = desc;
+    ++m_impl->bindGroupLayouts.liveCount;
+    return BindGroupLayoutHandle::Pack(index, slot.generation);
+}
+
+void Device::DestroyBindGroupLayout(BindGroupLayoutHandle layout) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("DestroyBindGroupLayout");
+    BindGroupLayoutSlot* slot = FindSlot<BindGroupLayoutSlot, BindGroupLayoutTag>(m_impl->bindGroupLayouts, layout);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    ReleaseSlot(m_impl->bindGroupLayouts, *slot);
+}
+
+Core::Result<BindGroupHandle> Device::CreateBindGroup(const BindGroupDesc& desc) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("CreateBindGroup");
+    BindGroupLayoutSlot* layout =
+        FindSlot<BindGroupLayoutSlot, BindGroupLayoutTag>(m_impl->bindGroupLayouts, desc.layout);
+    if (layout == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    if (desc.entryCount != layout->desc.entryCount)
+    {
+        return MakeRhiError(RhiError::IncompatiblePipeline);
+    }
+    for (std::uint32_t index = 0U; index < desc.entryCount; ++index)
+    {
+        const BindGroupEntry& entry = desc.entries[index];
+        const BindGroupLayoutEntry* layoutEntry = nullptr;
+        for (std::uint32_t layoutIndex = 0U; layoutIndex < layout->desc.entryCount; ++layoutIndex)
+        {
+            if (layout->desc.entries[layoutIndex].binding == entry.binding)
+            {
+                layoutEntry = &layout->desc.entries[layoutIndex];
+                break;
+            }
+        }
+        if (layoutEntry == nullptr)
+        {
+            return MakeRhiError(RhiError::IncompatiblePipeline);
+        }
+        if (layoutEntry->type == BindingType::TextureSampler)
+        {
+            if (FindSlot<TextureSlot, TextureTag>(m_impl->textures, entry.texture) == nullptr ||
+                FindSlot<SamplerSlot, SamplerTag>(m_impl->samplers, entry.sampler) == nullptr)
+            {
+                return MakeRhiError(RhiError::InvalidHandle);
+            }
+        }
+        else if (FindSlot<BufferSlot, BufferTag>(m_impl->buffers, entry.buffer) == nullptr)
+        {
+            return MakeRhiError(RhiError::InvalidHandle);
+        }
+    }
+
+    std::uint32_t index = 0U;
+    if (!AllocateSlot<BindGroupSlot, BindGroupTag>(*m_impl->allocator, m_impl->bindGroups, index))
+    {
+        return m_impl->bindGroups.capacity >= kMaxPoolCapacity ? MakeRhiError(RhiError::ResourceLimitExceeded)
+                                                               : Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+    BindGroupSlot& slot = m_impl->bindGroups.slots[index];
+    slot.occupied = true;
+    slot.desc = desc;
+    ++m_impl->bindGroups.liveCount;
+    return BindGroupHandle::Pack(index, slot.generation);
+}
+
+void Device::DestroyBindGroup(BindGroupHandle bindGroup) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("DestroyBindGroup");
+    BindGroupSlot* slot = FindSlot<BindGroupSlot, BindGroupTag>(m_impl->bindGroups, bindGroup);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    ReleaseSlot(m_impl->bindGroups, *slot);
+}
+
+Core::Result<GraphicsPipelineHandle> Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("CreateGraphicsPipeline");
+    if (desc.clipDepthMode != Core::Math::ClipDepthMode::MinusOneToOne &&
+        !m_impl->capabilities.supportsZeroToOneClipDepth)
+    {
+        return MakeRhiError(RhiError::UnsupportedClipDepthMode);
+    }
+    ShaderSlot* vertexShader = FindSlot<ShaderSlot, ShaderTag>(m_impl->shaders, desc.vertexShader);
+    ShaderSlot* fragmentShader = FindSlot<ShaderSlot, ShaderTag>(m_impl->shaders, desc.fragmentShader);
+    if (vertexShader == nullptr || fragmentShader == nullptr || vertexShader->stage != ShaderStage::Vertex ||
+        fragmentShader->stage != ShaderStage::Fragment)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    if (desc.bindGroupLayoutCount > kMaxBindGroups || desc.vertexBufferCount > 4U || desc.vertexAttributeCount > 16U ||
+        desc.colorFormatCount > 4U)
+    {
+        return MakeRhiError(RhiError::PipelineCreationFailed);
+    }
+    for (std::uint32_t index = 0U; index < desc.bindGroupLayoutCount; ++index)
+    {
+        if (FindSlot<BindGroupLayoutSlot, BindGroupLayoutTag>(m_impl->bindGroupLayouts, desc.bindGroupLayouts[index]) ==
+            nullptr)
+        {
+            return MakeRhiError(RhiError::InvalidHandle);
+        }
+    }
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+
+    const GLuint program = m_impl->gl.CreateProgram();
+    m_impl->gl.AttachShader(program, vertexShader->id);
+    m_impl->gl.AttachShader(program, fragmentShader->id);
+    m_impl->gl.LinkProgram(program);
+    GLint linked = 0;
+    m_impl->gl.GetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (linked == GL_FALSE)
+    {
+        (void)CopyShaderInfoLog(m_impl->gl, program, true, m_impl->lastDiagnostic, sizeof(m_impl->lastDiagnostic));
+        m_impl->gl.DeleteProgram(program);
+        return MakeRhiError(RhiError::PipelineCreationFailed);
+    }
+
+    GLuint vao = 0U;
+    m_impl->ops->createVertexArray(m_impl->gl, vao);
+    m_impl->ops->configureVertexArray(m_impl->gl, vao, desc);
+
+    std::uint32_t index = 0U;
+    if (!AllocateSlot<PipelineSlot, GraphicsPipelineTag>(*m_impl->allocator, m_impl->pipelines, index))
+    {
+        m_impl->ops->destroyVertexArray(m_impl->gl, vao);
+        m_impl->gl.DeleteProgram(program);
+        return m_impl->pipelines.capacity >= kMaxPoolCapacity ? MakeRhiError(RhiError::ResourceLimitExceeded)
+                                                              : Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+    PipelineSlot& slot = m_impl->pipelines.slots[index];
+    slot.occupied = true;
+    slot.program = program;
+    slot.vao = vao;
+    slot.desc = desc;
+    ++m_impl->pipelines.liveCount;
+    return GraphicsPipelineHandle::Pack(index, slot.generation);
+}
+
+void Device::DestroyGraphicsPipeline(GraphicsPipelineHandle pipeline) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("DestroyGraphicsPipeline");
+    PipelineSlot* slot = FindSlot<PipelineSlot, GraphicsPipelineTag>(m_impl->pipelines, pipeline);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    (void)m_impl->MakeCurrentDummy();
+    m_impl->ops->destroyVertexArray(m_impl->gl, slot->vao);
+    if (slot->program != 0U)
+    {
+        m_impl->gl.DeleteProgram(slot->program);
+    }
+    slot->vao = 0U;
+    slot->program = 0U;
+    ReleaseSlot(m_impl->pipelines, *slot);
+}
+
+Core::Result<FenceHandle> Device::CreateFence(bool signaled) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("CreateFence");
+    std::uint32_t index = 0U;
+    if (!AllocateSlot<FenceSlot, FenceTag>(*m_impl->allocator, m_impl->fences, index))
+    {
+        return m_impl->fences.capacity >= kMaxPoolCapacity ? MakeRhiError(RhiError::ResourceLimitExceeded)
+                                                           : Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+    FenceSlot& slot = m_impl->fences.slots[index];
+    slot.occupied = true;
+    slot.sync = nullptr;
+    slot.signaled = signaled;
+    ++m_impl->fences.liveCount;
+    return FenceHandle::Pack(index, slot.generation);
+}
+
+void Device::DestroyFence(FenceHandle fence) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("DestroyFence");
+    FenceSlot* slot = FindSlot<FenceSlot, FenceTag>(m_impl->fences, fence);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    (void)m_impl->MakeCurrentDummy();
+    if (slot->sync != nullptr)
+    {
+        m_impl->gl.DeleteSync(slot->sync);
+    }
+    slot->sync = nullptr;
+    slot->signaled = false;
+    ReleaseSlot(m_impl->fences, *slot);
+}
+
+Core::Result<void> Device::UpdateBuffer(BufferHandle buffer, std::uint64_t offset,
+                                        std::span<const std::byte> data) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("UpdateBuffer");
+    BufferSlot* slot = FindSlot<BufferSlot, BufferTag>(m_impl->buffers, buffer);
+    if (slot == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    if (offset > slot->sizeBytes || data.size() > (slot->sizeBytes - offset))
+    {
+        m_impl->SetDiagnostic("UpdateBuffer range is out of bounds");
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    if (data.empty())
+    {
+        return Core::Result<void>::Ok();
+    }
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+    m_impl->ops->updateBuffer(m_impl->gl, slot->id, offset, data.size(), data.data());
+    return Core::Result<void>::Ok();
+}
+
+Core::Result<void> Device::UpdateTexture(TextureHandle texture, const TextureDataRegion& region) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("UpdateTexture");
+    TextureSlot* slot = FindSlot<TextureSlot, TextureTag>(m_impl->textures, texture);
+    if (slot == nullptr || region.data == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    const FormatInfo formatInfo = GetFormatInfo(slot->desc.format);
+    const GLFormatMapping mapping = MapFormatToGL(slot->desc.format);
+    if (!mapping.valid || formatInfo.bytesPerPixel == 0U)
+    {
+        return MakeRhiError(RhiError::UnsupportedFormat);
+    }
+    if (region.mipLevel >= slot->desc.mipLevels)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    const bool isCube = slot->desc.dimension == TextureDimension::TexCube;
+    if ((isCube && region.arrayLayer >= 6U) || (!isCube && region.arrayLayer != 0U))
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    const std::uint32_t mipWidth = MipExtent(slot->desc.width, region.mipLevel);
+    const std::uint32_t mipHeight = MipExtent(slot->desc.height, region.mipLevel);
+    if (region.width == 0U || region.height == 0U || region.width > mipWidth || region.height > mipHeight)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    const std::uint32_t packedRowBytes = region.width * formatInfo.bytesPerPixel;
+    const std::uint32_t srcRowPitch = region.rowPitchBytes == 0U ? packedRowBytes : region.rowPitchBytes;
+    if (srcRowPitch < packedRowBytes)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    const std::size_t requiredSource =
+        static_cast<std::size_t>(srcRowPitch) * static_cast<std::size_t>(region.height - 1U) + packedRowBytes;
+    if (region.sizeBytes < requiredSource)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+
+    const std::size_t stagingRowPitch = packedRowBytes;
+    const std::size_t stagingBytes = stagingRowPitch * region.height;
+    if (!m_impl->EnsureStagingCapacity(stagingBytes))
+    {
+        return Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+    FlipRows(m_impl->stagingBytes, static_cast<const std::byte*>(region.data), region.height, srcRowPitch,
+             static_cast<std::uint32_t>(stagingRowPitch), packedRowBytes);
+    m_impl->gl.PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    m_impl->ops->uploadTexture(m_impl->gl, slot->id, slot->target, isCube, static_cast<GLint>(region.mipLevel),
+                               static_cast<GLint>(region.arrayLayer), static_cast<GLsizei>(region.width),
+                               static_cast<GLsizei>(region.height), mapping.format, mapping.type, m_impl->stagingBytes);
+    return Core::Result<void>::Ok();
+}
+
+Core::Result<void> Device::GenerateMipmaps(TextureHandle texture) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("GenerateMipmaps");
+    TextureSlot* slot = FindSlot<TextureSlot, TextureTag>(m_impl->textures, texture);
+    if (slot == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+    m_impl->ops->generateMipmaps(m_impl->gl, slot->id, slot->target);
+    return Core::Result<void>::Ok();
+}
+
+Core::Result<void> Device::ReadbackTexture(TextureHandle texture, std::uint32_t mipLevel, std::uint32_t arrayLayer,
+                                           std::span<std::byte> outBytes) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("ReadbackTexture");
+    TextureSlot* slot = FindSlot<TextureSlot, TextureTag>(m_impl->textures, texture);
+    if (slot == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    const FormatInfo formatInfo = GetFormatInfo(slot->desc.format);
+    const GLFormatMapping mapping = MapFormatToGL(slot->desc.format);
+    if (!mapping.valid || formatInfo.bytesPerPixel == 0U || mipLevel >= slot->desc.mipLevels)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    const bool isCube = slot->desc.dimension == TextureDimension::TexCube;
+    if ((isCube && arrayLayer >= 6U) || (!isCube && arrayLayer != 0U))
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    const std::uint32_t mipWidth = MipExtent(slot->desc.width, mipLevel);
+    const std::uint32_t mipHeight = MipExtent(slot->desc.height, mipLevel);
+    const std::uint32_t packedRowBytes = mipWidth * formatInfo.bytesPerPixel;
+    const std::size_t requiredBytes = static_cast<std::size_t>(packedRowBytes) * mipHeight;
+    if (outBytes.size() < requiredBytes)
+    {
+        m_impl->SetDiagnostic("ReadbackTexture output buffer is too small");
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    if (!m_impl->EnsureStagingCapacity(requiredBytes))
+    {
+        return Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+    m_impl->gl.PixelStorei(GL_PACK_ALIGNMENT, 1);
+    m_impl->ops->readTexture(m_impl->gl, slot->id, slot->target, isCube, static_cast<GLint>(mipLevel),
+                             static_cast<GLint>(arrayLayer), static_cast<GLsizei>(mipWidth),
+                             static_cast<GLsizei>(mipHeight), mapping.format, mapping.type,
+                             static_cast<GLsizei>(requiredBytes), m_impl->stagingBytes);
+    FlipRows(outBytes.data(), m_impl->stagingBytes, mipHeight, packedRowBytes, packedRowBytes, packedRowBytes);
+    return Core::Result<void>::Ok();
+}
+
+FenceStatus Device::GetFenceStatus(FenceHandle fence) const noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return FenceStatus::Invalid;
+    }
+    m_impl->CheckOwnerThread("GetFenceStatus");
+    FenceSlot* slot = FindSlot<FenceSlot, FenceTag>(const_cast<Device::Impl*>(m_impl)->fences, fence);
+    if (slot == nullptr)
+    {
+        return FenceStatus::Invalid;
+    }
+    const_cast<Device::Impl*>(m_impl)->LatchFence(*slot);
+    return slot->signaled ? FenceStatus::Signaled : FenceStatus::Unsignaled;
+}
+
+Core::Result<bool> Device::WaitForFence(FenceHandle fence, std::uint64_t timeoutNanoseconds) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("WaitForFence");
+    FenceSlot* slot = FindSlot<FenceSlot, FenceTag>(m_impl->fences, fence);
+    if (slot == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->LatchFence(*slot);
+    if (slot->signaled)
+    {
+        return true;
+    }
+    if (slot->sync == nullptr)
+    {
+        return false;
+    }
+    if (!m_impl->MakeCurrentDummy())
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+    const GLenum waitResult = m_impl->gl.ClientWaitSync(slot->sync, GL_SYNC_FLUSH_COMMANDS_BIT, timeoutNanoseconds);
+    if (waitResult == GL_ALREADY_SIGNALED || waitResult == GL_CONDITION_SATISFIED)
+    {
+        slot->signaled = true;
+        return true;
+    }
+    return false;
+}
+
+Core::Result<void> Device::ResetFence(FenceHandle fence) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("ResetFence");
+    FenceSlot* slot = FindSlot<FenceSlot, FenceTag>(m_impl->fences, fence);
+    if (slot == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->LatchFence(*slot);
+    if (!slot->signaled)
+    {
+        return Core::Result<void>::Ok();
+    }
+    if (slot->sync != nullptr)
+    {
+        (void)m_impl->MakeCurrentDummy();
+        m_impl->gl.DeleteSync(slot->sync);
+        slot->sync = nullptr;
+    }
+    slot->signaled = false;
+    return Core::Result<void>::Ok();
+}
+} // namespace MJQ::RHI

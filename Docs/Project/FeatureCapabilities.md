@@ -5,8 +5,8 @@ ReadWhen: 评估当前引擎实际具备哪些功能、核对模块实现进度�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-22
-Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006
+Updated: 2026-12-23
+Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008
 ---
 
 # MJQEngine 功能实现现状
@@ -33,10 +33,10 @@ Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/Docume
 |---|---|---|
 | Platform | 窗口（GLFW）、输入（键盘、鼠标）、时间、文件系统 | **已实现**（2026-12-22 REQ-0007 验收通过，`ADR-0006`、`Platform.md`） |
 | Core | 日志、断言、内存管理、数学库、基础容器与工具、错误处理 | **已实现**（2026-12-18 REQ-0006 验收通过，`ADR-0005`、`Core.md`） |
-| RHI | 图形 API 抽象层 + OpenGL 后端 | **未实现** |
+| RHI | 图形 API 抽象层 + OpenGL 后端 | **已实现**（2026-12-22 REQ-0008 验收通过，`ADR-0007`、`RHI.md`） |
 | Renderer | 前向渲染管线、相机、网格、材质、纹理、着色器管理、天空盒、基础光照 | **未实现** |
 | Resource | 资源加载、缓存、生命周期管理（模型/图片格式） | **未实现** |
 | Scene | 场景、实体、组件、变换层级 | **未实现** |
 | Runtime | 引擎初始化、主循环、应用程序入口、模块生命周期 | **未实现** |
-| Debug | 性能统计、调试绘制、调试信息输出 | **未实现** |
+| Debug | 性能统计、调试绘制、调试信息输出 | **已实现**（2026-12-23 REQ-0009 验收通过，`ADR-0008`、`Debug.md`） |
 | SDK | 1.0 完整 SDK 打包与天空盒项目模板 | **未实现**（仅具备最小 `MJQEngineConfig.cmake` 导出骨架） |

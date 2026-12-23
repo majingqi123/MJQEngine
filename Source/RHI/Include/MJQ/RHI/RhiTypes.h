@@ -1,0 +1,220 @@
+#pragma once
+
+#include <MJQ/EngineExport.h>
+
+#include <cstdint>
+
+namespace MJQ::RHI
+{
+/**
+ * @brief Graphics backend selected when creating a Device.
+ */
+enum class BackendType : std::uint8_t
+{
+    OpenGL = 0,
+    Vulkan = 1,
+    DirectX12 = 2
+};
+
+/**
+ * @brief OpenGL Core profile requested by DeviceDesc.
+ *
+ * GL43 is the default non-DSA path. GL45 enables DSA and core glClipControl when the driver supports it.
+ */
+enum class OpenGLVersion : std::uint8_t
+{
+    GL43 = 0,
+    GL45 = 1
+};
+
+/**
+ * @brief Pixel formats supported by 1.0 RHI textures and swap chains.
+ */
+enum class Format : std::uint16_t
+{
+    Undefined = 0,
+    R8Unorm,
+    RG8Unorm,
+    RGBA8Unorm,
+    RGBA8Srgb,
+    BGRA8Unorm,
+    R16Float,
+    RG16Float,
+    RGBA16Float,
+    R32Float,
+    RG32Float,
+    RGBA32Float,
+    Depth16Unorm,
+    Depth24Plus,
+    Depth24PlusStencil8,
+    Depth32Float
+};
+
+/**
+ * @brief Depth comparison operators. AlwaysPass avoids the X11 Always macro.
+ */
+enum class CompareOp : std::uint8_t
+{
+    Never,
+    Less,
+    Equal,
+    LessEqual,
+    Greater,
+    NotEqual,
+    GreaterEqual,
+    AlwaysPass
+};
+
+/**
+ * @brief Primitive topologies supported by 1.0 graphics pipelines.
+ */
+enum class PrimitiveTopology : std::uint8_t
+{
+    TriangleList,
+    TriangleStrip,
+    LineList,
+    LineStrip
+};
+
+/**
+ * @brief Face culling modes. Disabled avoids the Windows None macro.
+ */
+enum class CullMode : std::uint8_t
+{
+    Disabled,
+    Front,
+    Back
+};
+
+/**
+ * @brief Front-face winding. Clockwise is the default for the Core left-handed convention.
+ */
+enum class FrontFace : std::uint8_t
+{
+    Clockwise = 0,
+    CounterClockwise = 1
+};
+
+/**
+ * @brief Polygon fill modes.
+ */
+enum class PolygonMode : std::uint8_t
+{
+    Fill = 0,
+    Line = 1
+};
+
+/**
+ * @brief Index buffer element types.
+ */
+enum class IndexType : std::uint8_t
+{
+    Uint16 = 0,
+    Uint32 = 1
+};
+
+/**
+ * @brief Attachment load operations at the start of a render pass.
+ */
+enum class LoadOp : std::uint8_t
+{
+    Load,
+    Clear,
+    DontCare
+};
+
+/**
+ * @brief Attachment store operations at the end of a render pass.
+ */
+enum class StoreOp : std::uint8_t
+{
+    Store,
+    DontCare
+};
+
+/**
+ * @brief Observed fence state.
+ */
+enum class FenceStatus : std::uint8_t
+{
+    Unsignaled,
+    Signaled,
+    Invalid
+};
+
+/**
+ * @brief Viewport rectangle using a top-left origin.
+ */
+struct Viewport
+{
+    float x = 0.0F;
+    float y = 0.0F;
+    float width = 0.0F;
+    float height = 0.0F;
+    float minDepth = 0.0F;
+    float maxDepth = 1.0F;
+};
+
+/**
+ * @brief Scissor rectangle using a top-left origin.
+ */
+struct ScissorRect
+{
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::uint32_t width = 0U;
+    std::uint32_t height = 0U;
+};
+
+/**
+ * @brief Static format traits used by validation, sRGB control, and pixel copies.
+ */
+struct FormatInfo
+{
+    std::uint32_t bytesPerPixel = 0U;
+    bool isDepth = false;
+    bool isStencil = false;
+    bool isSrgb = false;
+};
+
+/**
+ * @brief Returns static traits for a Format value.
+ * @param format Pixel format to query.
+ * @return FormatInfo with zero bytesPerPixel when format is Undefined or unknown.
+ * @note Thread safety: Thread-safe; reads only compile-time tables.
+ * @note Errors: Never fails; noexcept.
+ */
+[[nodiscard]] MJQ_ENGINE_API FormatInfo GetFormatInfo(Format format) noexcept;
+
+/**
+ * @brief Read-only identity of the GPU and API actually activated by a Device.
+ */
+struct DeviceInfo
+{
+    BackendType backend = BackendType::OpenGL;
+    std::uint32_t apiMajor = 0U;
+    std::uint32_t apiMinor = 0U;
+    char deviceName[128] = {};
+    char driverVersion[128] = {};
+};
+
+/**
+ * @brief Read-only capability bits and limits reported by a Device.
+ */
+struct DeviceCapabilities
+{
+    OpenGLVersion activeOpenGLVersion = OpenGLVersion::GL43;
+    bool usesDirectStateAccess = false;
+    bool supportsZeroToOneClipDepth = false;
+    bool supportsAnisotropy = false;
+    bool supportsDebugLabels = false;
+    bool uvOriginBottomLeft = true;
+    std::uint32_t maxTextureDimension2D = 0U;
+    std::uint32_t maxTextureDimensionCube = 0U;
+    std::uint32_t maxUniformBufferRange = 0U;
+    std::uint32_t uniformBufferOffsetAlignment = 0U;
+    std::uint32_t maxBindGroups = 4U;
+    std::uint32_t maxBindingsPerGroup = 8U;
+    float maxAnisotropy = 1.0F;
+};
+} // namespace MJQ::RHI

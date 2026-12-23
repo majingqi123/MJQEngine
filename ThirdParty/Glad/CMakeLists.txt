@@ -1,0 +1,18 @@
+# ThirdParty/Glad/CMakeLists.txt
+# Offline pre-generated glad 2.0.8 OpenGL Core 4.6 MX loader (C99 OBJECT library).
+
+add_library(glad OBJECT
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/gl.c"
+)
+
+set_target_properties(glad PROPERTIES
+    C_STANDARD 99
+    C_STANDARD_REQUIRED ON
+    C_EXTENSIONS OFF
+    POSITION_INDEPENDENT_CODE ON
+)
+
+target_include_directories(glad
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)

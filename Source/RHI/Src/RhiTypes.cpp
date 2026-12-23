@@ -1,0 +1,45 @@
+#include <MJQ/RHI/RhiTypes.h>
+
+namespace MJQ::RHI
+{
+FormatInfo GetFormatInfo(Format format) noexcept
+{
+    switch (format)
+    {
+        case Format::R8Unorm:
+            return FormatInfo{.bytesPerPixel = 1U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::RG8Unorm:
+            return FormatInfo{.bytesPerPixel = 2U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::RGBA8Unorm:
+            return FormatInfo{.bytesPerPixel = 4U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::RGBA8Srgb:
+            return FormatInfo{.bytesPerPixel = 4U, .isDepth = false, .isStencil = false, .isSrgb = true};
+        case Format::BGRA8Unorm:
+            return FormatInfo{.bytesPerPixel = 4U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::R16Float:
+            return FormatInfo{.bytesPerPixel = 2U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::RG16Float:
+            return FormatInfo{.bytesPerPixel = 4U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::RGBA16Float:
+            return FormatInfo{.bytesPerPixel = 8U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::R32Float:
+            return FormatInfo{.bytesPerPixel = 4U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::RG32Float:
+            return FormatInfo{.bytesPerPixel = 8U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::RGBA32Float:
+            return FormatInfo{.bytesPerPixel = 16U, .isDepth = false, .isStencil = false, .isSrgb = false};
+        case Format::Depth16Unorm:
+            return FormatInfo{.bytesPerPixel = 2U, .isDepth = true, .isStencil = false, .isSrgb = false};
+        case Format::Depth24Plus:
+            return FormatInfo{.bytesPerPixel = 4U, .isDepth = true, .isStencil = false, .isSrgb = false};
+        case Format::Depth24PlusStencil8:
+            return FormatInfo{.bytesPerPixel = 4U, .isDepth = true, .isStencil = true, .isSrgb = false};
+        case Format::Depth32Float:
+            return FormatInfo{.bytesPerPixel = 4U, .isDepth = true, .isStencil = false, .isSrgb = false};
+        case Format::Undefined:
+        default:
+            break;
+    }
+    return FormatInfo{};
+}
+} // namespace MJQ::RHI

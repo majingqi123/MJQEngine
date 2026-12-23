@@ -5,7 +5,7 @@ ReadWhen: 配置新的开发机器时；新增或升级开发工具时；环境�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-16
+Updated: 2026-12-22
 Related: ../Project/ProjectOverview.md
 ---
 
@@ -25,8 +25,8 @@ Related: ../Project/ProjectOverview.md
 | E06 | 代码托管与 GitHub CLI | 仓库：`https://github.com/majingqi123/MJQEngine.git`；安装 GitHub CLI（`gh`） | AI 使用 `gh` 进行推送、PR 等操作仍受 `AI/Workflow.md` 的 L3 权限控制 |
 | E07 | 自动化脚本语言 | Python 3.11 或更高 | 用于文档检查、索引生成、代码检查、截图比对等；第三方包通过 `requirements.txt` 固定版本，推荐安装至 `.venv` 虚拟环境 |
 | E08 | 代码格式化与静态检查 | `clang-format==23.1.4` + `clang-tidy==23.1.4`（PyPI `ssciwr` wheel） | 通过根目录 `requirements.txt` 精确锁同版安装至 `.venv`；IDE 格式化器应指向 `.venv\Scripts\clang-format.exe` 以防版本错位；具体规则见 `CodingStandards.md` 与 `ADR-0002`（升级 VS/STL 触发 `STL1000` 检查时须同步评估升级） |
-| E09 | 显卡与驱动 | 最低 OpenGL 4.5（支持 DSA）；使用显卡厂商最新正式版驱动 | 4.6 的 SPIR-V 可作为可选功能；最终在 RHI 的 ADR 中确定；测试报告须记录驱动版本 |
-| E10 | CI 渲染测试 | GitHub 托管 Windows CI 上使用 Mesa 软件渲染（`llvmpipe`，OpenGL 4.5） | 用于渲染回归测试；真实显卡表现由本地和人工测试覆盖 |
+| E09 | 显卡与驱动 | 最低 OpenGL 4.3 Core（默认 4.3 非 DSA 路径；用户配置后可切换 OpenGL 4.5+ Core 启用 DSA 与核心 `glClipControl`）；使用显卡厂商最新正式版驱动 | 4.6 的 SPIR-V 可作为可选功能；已由 `ADR-0007` 确定；测试报告须记录驱动版本 |
+| E10 | CI 渲染测试 | GitHub 托管 Windows CI 上使用 Mesa 软件渲染（`llvmpipe`，OpenGL 4.5） | 保持独立后续任务，用于渲染回归测试；真实显卡表现由本地和人工测试覆盖 |
 | E11 | 图形调试工具 | 必装 RenderDoc（最新正式版）；可选显卡厂商性能分析工具（NVIDIA Nsight Graphics、AMD Radeon GPU Profiler 等） | — |
 
 ## 2. 已由 REQ-0001 / ADR-0001 决定的事项
@@ -60,3 +60,4 @@ Related: ../Project/ProjectOverview.md
 | 2026-12-14 | 依据已批准的 `ADR-0001` 更新第 2 节，确认依赖管理、Ninja Multi-Config 生成器与 Catch2 v3 选型结果，未新增额外必需安装工具（已随 REQ-0001 关卡 4 验收确认）。 |
 | 2026-12-15 | 依据已批准的 `ADR-0002` 更新 E07/E08，确定 `requirements.txt` 精确锁定 `clang-format==23.1.4` 与 `clang-tidy==23.1.4`（`.venv` 安装、IDE 指向与 `STL1000` 重评条件）。 |
 | 2026-12-16 | 依据已批准的 `ADR-0003` 更新第 4 节，记录环境预检脚本 `Scripts/CheckEnvironment.py` 已落地。 |
+| 2026-12-22 | 依据已批准的 `ADR-0007` 更新 E09，将 OpenGL 基线确立为最低 4.3 Core（默认 4.3、可配置 4.5+），E10 Mesa 保持不变。 |

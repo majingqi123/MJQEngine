@@ -1,0 +1,312 @@
+#include <MJQ/Core/Types.h>
+
+#include "OpenGLOps.h"
+
+namespace MJQ::RHI
+{
+namespace
+{
+void CreateBuffer43(GladGLContext& gl, GLuint& outId, GLuint64 sizeBytes, const void* initialData) noexcept
+{
+    outId = 0U;
+    gl.GenBuffers(1, &outId);
+    gl.BindBuffer(GL_COPY_WRITE_BUFFER, outId);
+    gl.BufferData(GL_COPY_WRITE_BUFFER, static_cast<GLsizeiptr>(sizeBytes), initialData, GL_DYNAMIC_DRAW);
+    gl.BindBuffer(GL_COPY_WRITE_BUFFER, 0U);
+}
+
+void DestroyBuffer43(GladGLContext& gl, GLuint id) noexcept
+{
+    if (id != 0U)
+    {
+        gl.DeleteBuffers(1, &id);
+    }
+}
+
+void UpdateBuffer43(GladGLContext& gl, GLuint id, GLuint64 offset, GLuint64 sizeBytes, const void* data) noexcept
+{
+    gl.BindBuffer(GL_COPY_WRITE_BUFFER, id);
+    gl.BufferSubData(GL_COPY_WRITE_BUFFER, static_cast<GLintptr>(offset), static_cast<GLsizeiptr>(sizeBytes), data);
+    gl.BindBuffer(GL_COPY_WRITE_BUFFER, 0U);
+}
+
+void ApplyDefaultTextureParameters43(GladGLContext& gl, GLenum target) noexcept
+{
+    gl.TexParameteri(target, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    gl.TexParameteri(target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl.TexParameteri(target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl.TexParameteri(target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl.TexParameteri(target, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+    gl.TexParameteri(target, GL_TEXTURE_BASE_LEVEL, 0);
+}
+
+void CreateTexture43(GladGLContext& gl, GLuint& outId, GLenum target, GLenum internalFormat, GLsizei width,
+                     GLsizei height, GLsizei mipLevels) noexcept
+{
+    outId = 0U;
+    gl.GenTextures(1, &outId);
+    gl.BindTexture(target, outId);
+    gl.TexStorage2D(target, mipLevels, internalFormat, width, height);
+    ApplyDefaultTextureParameters43(gl, target);
+    gl.TexParameteri(target, GL_TEXTURE_MAX_LEVEL, mipLevels - 1);
+    gl.BindTexture(target, 0U);
+}
+
+void DestroyTexture43(GladGLContext& gl, GLuint id) noexcept
+{
+    if (id != 0U)
+    {
+        gl.DeleteTextures(1, &id);
+    }
+}
+
+void UploadTexture43(GladGLContext& gl, GLuint id, GLenum target, bool isCube, GLint mipLevel, GLint arrayLayer,
+                     GLsizei width, GLsizei height, GLenum format, GLenum type, const void* pixels) noexcept
+{
+    gl.BindTexture(target, id);
+    if (isCube)
+    {
+        const GLenum face = static_cast<GLenum>(GL_TEXTURE_CUBE_MAP_POSITIVE_X + arrayLayer);
+        gl.TexSubImage2D(face, mipLevel, 0, 0, width, height, format, type, pixels);
+    }
+    else
+    {
+        gl.TexSubImage2D(target, mipLevel, 0, 0, width, height, format, type, pixels);
+    }
+    gl.BindTexture(target, 0U);
+}
+
+void ReadTexture43(GladGLContext& gl, GLuint id, GLenum target, bool isCube, GLint mipLevel, GLint arrayLayer,
+                   GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void* pixels) noexcept
+{
+    (void)width;
+    (void)height;
+    (void)bufSize;
+    gl.BindTexture(target, id);
+    if (isCube)
+    {
+        const GLenum face = static_cast<GLenum>(GL_TEXTURE_CUBE_MAP_POSITIVE_X + arrayLayer);
+        gl.GetTexImage(face, mipLevel, format, type, pixels);
+    }
+    else
+    {
+        gl.GetTexImage(target, mipLevel, format, type, pixels);
+    }
+    gl.BindTexture(target, 0U);
+}
+
+void GenerateMipmaps43(GladGLContext& gl, GLuint id, GLenum target) noexcept
+{
+    gl.BindTexture(target, id);
+    gl.GenerateMipmap(target);
+    gl.BindTexture(target, 0U);
+}
+
+void CreateSampler43(GladGLContext& gl, GLuint& outId) noexcept
+{
+    outId = 0U;
+    gl.GenSamplers(1, &outId);
+}
+
+void DestroySampler43(GladGLContext& gl, GLuint id) noexcept
+{
+    if (id != 0U)
+    {
+        gl.DeleteSamplers(1, &id);
+    }
+}
+
+void ConfigureSampler43(GladGLContext& gl, GLuint id, GLenum minFilter, GLenum magFilter, GLenum wrapU, GLenum wrapV,
+                        GLenum wrapW, bool compareEnabled, GLenum compareOp, float maxAnisotropy, float minLod,
+                        float maxLod) noexcept
+{
+    gl.SamplerParameteri(id, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(minFilter));
+    gl.SamplerParameteri(id, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(magFilter));
+    gl.SamplerParameteri(id, GL_TEXTURE_WRAP_S, static_cast<GLint>(wrapU));
+    gl.SamplerParameteri(id, GL_TEXTURE_WRAP_T, static_cast<GLint>(wrapV));
+    gl.SamplerParameteri(id, GL_TEXTURE_WRAP_R, static_cast<GLint>(wrapW));
+    gl.SamplerParameterf(id, GL_TEXTURE_MIN_LOD, minLod);
+    gl.SamplerParameterf(id, GL_TEXTURE_MAX_LOD, maxLod);
+    if (compareEnabled)
+    {
+        gl.SamplerParameteri(id, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+        gl.SamplerParameteri(id, GL_TEXTURE_COMPARE_FUNC, static_cast<GLint>(compareOp));
+    }
+    else
+    {
+        gl.SamplerParameteri(id, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+    }
+    if (maxAnisotropy > 1.0F && gl.SamplerParameterf != nullptr)
+    {
+        gl.SamplerParameterf(id, GL_TEXTURE_MAX_ANISOTROPY_EXT, maxAnisotropy);
+    }
+}
+
+void CreateVertexArray43(GladGLContext& gl, GLuint& outId) noexcept
+{
+    outId = 0U;
+    gl.GenVertexArrays(1, &outId);
+}
+
+void DestroyVertexArray43(GladGLContext& gl, GLuint id) noexcept
+{
+    if (id != 0U)
+    {
+        gl.DeleteVertexArrays(1, &id);
+    }
+}
+
+void GetVertexFormatLayout(VertexFormat format, GLint& componentCount, GLenum& type, GLboolean& normalized,
+                           bool& integer) noexcept
+{
+    integer = false;
+    normalized = GL_FALSE;
+    switch (format)
+    {
+        case VertexFormat::Float1:
+            componentCount = 1;
+            type = GL_FLOAT;
+            break;
+        case VertexFormat::Float2:
+            componentCount = 2;
+            type = GL_FLOAT;
+            break;
+        case VertexFormat::Float3:
+            componentCount = 3;
+            type = GL_FLOAT;
+            break;
+        case VertexFormat::Float4:
+            componentCount = 4;
+            type = GL_FLOAT;
+            break;
+        case VertexFormat::Int4:
+            componentCount = 4;
+            type = GL_INT;
+            integer = true;
+            break;
+        case VertexFormat::Uint4:
+            componentCount = 4;
+            type = GL_UNSIGNED_INT;
+            integer = true;
+            break;
+        case VertexFormat::UByte4Norm:
+            componentCount = 4;
+            type = GL_UNSIGNED_BYTE;
+            normalized = GL_TRUE;
+            break;
+        default:
+            componentCount = 3;
+            type = GL_FLOAT;
+            break;
+    }
+}
+
+void ConfigureVertexArray43(GladGLContext& gl, GLuint vao, const GraphicsPipelineDesc& desc) noexcept
+{
+    gl.BindVertexArray(vao);
+    for (std::uint32_t index = 0U; index < desc.vertexAttributeCount; ++index)
+    {
+        const VertexAttribute& attribute = desc.vertexAttributes[index];
+        GLint componentCount = 3;
+        GLenum type = GL_FLOAT;
+        GLboolean normalized = GL_FALSE;
+        bool integer = false;
+        GetVertexFormatLayout(attribute.format, componentCount, type, normalized, integer);
+        gl.EnableVertexAttribArray(attribute.location);
+        if (integer)
+        {
+            gl.VertexAttribIFormat(attribute.location, componentCount, type, attribute.offset);
+        }
+        else
+        {
+            gl.VertexAttribFormat(attribute.location, componentCount, type, normalized, attribute.offset);
+        }
+        gl.VertexAttribBinding(attribute.location, attribute.bufferSlot);
+    }
+    for (std::uint32_t slot = 0U; slot < desc.vertexBufferCount; ++slot)
+    {
+        const GLuint divisor = desc.vertexBuffers[slot].stepMode == VertexStepMode::Instance ? 1U : 0U;
+        gl.VertexBindingDivisor(slot, divisor);
+    }
+    gl.BindVertexArray(0U);
+}
+
+constexpr OpenGLOps kOpenGL43Ops{.usesDirectStateAccess = false,
+                                 .createBuffer = CreateBuffer43,
+                                 .destroyBuffer = DestroyBuffer43,
+                                 .updateBuffer = UpdateBuffer43,
+                                 .createTexture = CreateTexture43,
+                                 .destroyTexture = DestroyTexture43,
+                                 .uploadTexture = UploadTexture43,
+                                 .readTexture = ReadTexture43,
+                                 .generateMipmaps = GenerateMipmaps43,
+                                 .createSampler = CreateSampler43,
+                                 .destroySampler = DestroySampler43,
+                                 .configureSampler = ConfigureSampler43,
+                                 .createVertexArray = CreateVertexArray43,
+                                 .destroyVertexArray = DestroyVertexArray43,
+                                 .configureVertexArray = ConfigureVertexArray43};
+} // namespace
+
+GLFormatMapping MapFormatToGL(Format format) noexcept
+{
+    GLFormatMapping mapping{};
+    switch (format)
+    {
+        case Format::R8Unorm:
+            mapping = GLFormatMapping{GL_R8, GL_RED, GL_UNSIGNED_BYTE, GL_TEXTURE_2D, true};
+            break;
+        case Format::RG8Unorm:
+            mapping = GLFormatMapping{GL_RG8, GL_RG, GL_UNSIGNED_BYTE, GL_TEXTURE_2D, true};
+            break;
+        case Format::RGBA8Unorm:
+            mapping = GLFormatMapping{GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_TEXTURE_2D, true};
+            break;
+        case Format::RGBA8Srgb:
+            mapping = GLFormatMapping{GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, GL_TEXTURE_2D, true};
+            break;
+        case Format::BGRA8Unorm:
+            mapping = GLFormatMapping{GL_RGBA8, GL_BGRA, GL_UNSIGNED_BYTE, GL_TEXTURE_2D, true};
+            break;
+        case Format::R16Float:
+            mapping = GLFormatMapping{GL_R16F, GL_RED, GL_HALF_FLOAT, GL_TEXTURE_2D, true};
+            break;
+        case Format::RG16Float:
+            mapping = GLFormatMapping{GL_RG16F, GL_RG, GL_HALF_FLOAT, GL_TEXTURE_2D, true};
+            break;
+        case Format::RGBA16Float:
+            mapping = GLFormatMapping{GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, GL_TEXTURE_2D, true};
+            break;
+        case Format::R32Float:
+            mapping = GLFormatMapping{GL_R32F, GL_RED, GL_FLOAT, GL_TEXTURE_2D, true};
+            break;
+        case Format::RG32Float:
+            mapping = GLFormatMapping{GL_RG32F, GL_RG, GL_FLOAT, GL_TEXTURE_2D, true};
+            break;
+        case Format::RGBA32Float:
+            mapping = GLFormatMapping{GL_RGBA32F, GL_RGBA, GL_FLOAT, GL_TEXTURE_2D, true};
+            break;
+        case Format::Depth16Unorm:
+            mapping = GLFormatMapping{GL_DEPTH_COMPONENT16, GL_DEPTH_COMPONENT, GL_UNSIGNED_SHORT, GL_TEXTURE_2D, true};
+            break;
+        case Format::Depth24Plus:
+            mapping = GLFormatMapping{GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, GL_TEXTURE_2D, true};
+            break;
+        case Format::Depth24PlusStencil8:
+            mapping = GLFormatMapping{GL_DEPTH24_STENCIL8, GL_DEPTH_STENCIL, GL_UNSIGNED_INT_24_8, GL_TEXTURE_2D, true};
+            break;
+        case Format::Depth32Float:
+            mapping = GLFormatMapping{GL_DEPTH_COMPONENT32F, GL_DEPTH_COMPONENT, GL_FLOAT, GL_TEXTURE_2D, true};
+            break;
+        case Format::Undefined:
+        default:
+            break;
+    }
+    return mapping;
+}
+
+const OpenGLOps& GetOpenGL43Ops() noexcept
+{
+    return kOpenGL43Ops;
+}
+} // namespace MJQ::RHI

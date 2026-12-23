@@ -1,0 +1,935 @@
+#include <MJQ/Core/Assert.h>
+#include <MJQ/Core/Error.h>
+#include <MJQ/Core/Log.h>
+#include <MJQ/Core/NativeWindowHandle.h>
+#include <MJQ/RHI/RhiError.h>
+
+#include <glad/gl.h>
+
+#include <cstdint>
+#include <cstring>
+#include <new>
+
+#include "CommandListInternal.h"
+#include "OpenGLDevice.h"
+
+namespace MJQ::RHI
+{
+namespace
+{
+constexpr std::uint32_t kInitialSwapChainCapacity = 4U;
+constexpr std::size_t kDiagnosticCapacity = 256U;
+
+struct DefaultAllocatorHolder
+{
+    static Core::SystemAllocator s_instance;
+};
+
+Core::SystemAllocator DefaultAllocatorHolder::s_instance;
+
+DeviceInfo g_emptyInfo{};
+DeviceCapabilities g_emptyCapabilities{};
+
+[[nodiscard]] Core::Allocator* ResolveAllocator(Core::Allocator* allocator) noexcept
+{
+    return allocator != nullptr ? allocator : &DefaultAllocatorHolder::s_instance;
+}
+
+void CopyBoundedString(char* destination, std::size_t capacity, const char* source) noexcept
+{
+    if (destination == nullptr || capacity == 0U)
+    {
+        return;
+    }
+    destination[0] = '\0';
+    if (source == nullptr)
+    {
+        return;
+    }
+    std::size_t index = 0U;
+    while (index + 1U < capacity && source[index] != '\0')
+    {
+        destination[index] = source[index];
+        ++index;
+    }
+    destination[index] = '\0';
+}
+
+void IsolateOpenGL43Pointers(GladGLContext& gl, bool keepClipControl) noexcept
+{
+    gl.VERSION_4_4 = 0;
+    gl.VERSION_4_5 = 0;
+    gl.VERSION_4_6 = 0;
+    gl.ARB_buffer_storage = 0;
+    gl.ARB_direct_state_access = 0;
+
+    gl.BindBuffersBase = nullptr;
+    gl.BindBuffersRange = nullptr;
+    gl.BindImageTextures = nullptr;
+    gl.BindSamplers = nullptr;
+    gl.BindTextures = nullptr;
+    gl.BindVertexBuffers = nullptr;
+    gl.BufferStorage = nullptr;
+    gl.ClearTexImage = nullptr;
+    gl.ClearTexSubImage = nullptr;
+
+    gl.BindTextureUnit = nullptr;
+    gl.BlitNamedFramebuffer = nullptr;
+    gl.CheckNamedFramebufferStatus = nullptr;
+    gl.ClearNamedBufferData = nullptr;
+    gl.ClearNamedBufferSubData = nullptr;
+    gl.ClearNamedFramebufferfi = nullptr;
+    gl.ClearNamedFramebufferfv = nullptr;
+    gl.ClearNamedFramebufferiv = nullptr;
+    gl.ClearNamedFramebufferuiv = nullptr;
+    if (!keepClipControl)
+    {
+        gl.ClipControl = nullptr;
+        gl.ARB_clip_control = 0;
+    }
+    gl.CompressedTextureSubImage1D = nullptr;
+    gl.CompressedTextureSubImage2D = nullptr;
+    gl.CompressedTextureSubImage3D = nullptr;
+    gl.CopyNamedBufferSubData = nullptr;
+    gl.CopyTextureSubImage1D = nullptr;
+    gl.CopyTextureSubImage2D = nullptr;
+    gl.CopyTextureSubImage3D = nullptr;
+    gl.CreateBuffers = nullptr;
+    gl.CreateFramebuffers = nullptr;
+    gl.CreateProgramPipelines = nullptr;
+    gl.CreateQueries = nullptr;
+    gl.CreateRenderbuffers = nullptr;
+    gl.CreateSamplers = nullptr;
+    gl.CreateTextures = nullptr;
+    gl.CreateTransformFeedbacks = nullptr;
+    gl.CreateVertexArrays = nullptr;
+    gl.DisableVertexArrayAttrib = nullptr;
+    gl.EnableVertexArrayAttrib = nullptr;
+    gl.FlushMappedNamedBufferRange = nullptr;
+    gl.GenerateTextureMipmap = nullptr;
+    gl.GetCompressedTextureImage = nullptr;
+    gl.GetCompressedTextureSubImage = nullptr;
+    gl.GetGraphicsResetStatus = nullptr;
+    gl.GetNamedBufferParameteri64v = nullptr;
+    gl.GetNamedBufferParameteriv = nullptr;
+    gl.GetNamedBufferPointerv = nullptr;
+    gl.GetNamedBufferSubData = nullptr;
+    gl.GetNamedFramebufferAttachmentParameteriv = nullptr;
+    gl.GetNamedFramebufferParameteriv = nullptr;
+    gl.GetNamedRenderbufferParameteriv = nullptr;
+    gl.GetQueryBufferObjecti64v = nullptr;
+    gl.GetQueryBufferObjectiv = nullptr;
+    gl.GetQueryBufferObjectui64v = nullptr;
+    gl.GetQueryBufferObjectuiv = nullptr;
+    gl.GetTextureImage = nullptr;
+    gl.GetTextureLevelParameterfv = nullptr;
+    gl.GetTextureLevelParameteriv = nullptr;
+    gl.GetTextureParameterIiv = nullptr;
+    gl.GetTextureParameterIuiv = nullptr;
+    gl.GetTextureParameterfv = nullptr;
+    gl.GetTextureParameteriv = nullptr;
+    gl.GetTextureSubImage = nullptr;
+    gl.GetTransformFeedbacki64_v = nullptr;
+    gl.GetTransformFeedbacki_v = nullptr;
+    gl.GetTransformFeedbackiv = nullptr;
+    gl.GetVertexArrayIndexed64iv = nullptr;
+    gl.GetVertexArrayIndexediv = nullptr;
+    gl.GetVertexArrayiv = nullptr;
+    gl.GetnCompressedTexImage = nullptr;
+    gl.GetnTexImage = nullptr;
+    gl.GetnUniformdv = nullptr;
+    gl.GetnUniformfv = nullptr;
+    gl.GetnUniformiv = nullptr;
+    gl.GetnUniformuiv = nullptr;
+    gl.InvalidateNamedFramebufferData = nullptr;
+    gl.InvalidateNamedFramebufferSubData = nullptr;
+    gl.MapNamedBuffer = nullptr;
+    gl.MapNamedBufferRange = nullptr;
+    gl.MemoryBarrierByRegion = nullptr;
+    gl.NamedBufferData = nullptr;
+    gl.NamedBufferStorage = nullptr;
+    gl.NamedBufferSubData = nullptr;
+    gl.NamedFramebufferDrawBuffer = nullptr;
+    gl.NamedFramebufferDrawBuffers = nullptr;
+    gl.NamedFramebufferParameteri = nullptr;
+    gl.NamedFramebufferReadBuffer = nullptr;
+    gl.NamedFramebufferRenderbuffer = nullptr;
+    gl.NamedFramebufferTexture = nullptr;
+    gl.NamedFramebufferTextureLayer = nullptr;
+    gl.NamedRenderbufferStorage = nullptr;
+    gl.NamedRenderbufferStorageMultisample = nullptr;
+    gl.ReadnPixels = nullptr;
+    gl.TextureBarrier = nullptr;
+    gl.TextureBuffer = nullptr;
+    gl.TextureBufferRange = nullptr;
+    gl.TextureParameterIiv = nullptr;
+    gl.TextureParameterIuiv = nullptr;
+    gl.TextureParameterf = nullptr;
+    gl.TextureParameterfv = nullptr;
+    gl.TextureParameteri = nullptr;
+    gl.TextureParameteriv = nullptr;
+    gl.TextureStorage1D = nullptr;
+    gl.TextureStorage2D = nullptr;
+    gl.TextureStorage2DMultisample = nullptr;
+    gl.TextureStorage3D = nullptr;
+    gl.TextureStorage3DMultisample = nullptr;
+    gl.TextureSubImage1D = nullptr;
+    gl.TextureSubImage2D = nullptr;
+    gl.TextureSubImage3D = nullptr;
+    gl.TransformFeedbackBufferBase = nullptr;
+    gl.TransformFeedbackBufferRange = nullptr;
+    gl.UnmapNamedBuffer = nullptr;
+    gl.VertexArrayAttribBinding = nullptr;
+    gl.VertexArrayAttribFormat = nullptr;
+    gl.VertexArrayAttribIFormat = nullptr;
+    gl.VertexArrayAttribLFormat = nullptr;
+    gl.VertexArrayBindingDivisor = nullptr;
+    gl.VertexArrayElementBuffer = nullptr;
+    gl.VertexArrayVertexBuffer = nullptr;
+    gl.VertexArrayVertexBuffers = nullptr;
+    gl.SpecializeShader = nullptr;
+    gl.PolygonOffsetClamp = nullptr;
+    gl.MultiDrawArraysIndirectCount = nullptr;
+    gl.MultiDrawElementsIndirectCount = nullptr;
+}
+
+void GLAD_API_PTR OpenGLDebugCallback(GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length,
+                                      const GLchar* message, const void* userParam)
+{
+    (void)source;
+    (void)type;
+    (void)id;
+    (void)length;
+    auto* logger = const_cast<Core::Logger*>(static_cast<const Core::Logger*>(userParam));
+    if (logger == nullptr)
+    {
+        return;
+    }
+    const char* text = message != nullptr ? message : "";
+    if (severity == GL_DEBUG_SEVERITY_HIGH)
+    {
+        MJQ_LOG_CRITICAL(logger, "RHI.OpenGL", "GL debug high: {}", text);
+    }
+    else if (severity == GL_DEBUG_SEVERITY_MEDIUM)
+    {
+        MJQ_LOG_WARNING(logger, "RHI.OpenGL", "GL debug medium: {}", text);
+    }
+    else
+    {
+        MJQ_LOG_DEBUG(logger, "RHI.OpenGL", "GL debug: {}", text);
+    }
+}
+
+[[nodiscard]] GLADapiproc LoadGladProc(void* userPtr, const char* name)
+{
+    (void)userPtr;
+    return reinterpret_cast<GLADapiproc>(LoadOpenGLProcAddress(name));
+}
+
+[[nodiscard]] bool QueryInteger(GladGLContext& gl, GLenum pname, std::uint32_t& outValue) noexcept
+{
+    GLint value = 0;
+    gl.GetIntegerv(pname, &value);
+    if (value < 0)
+    {
+        outValue = 0U;
+        return false;
+    }
+    outValue = static_cast<std::uint32_t>(value);
+    return true;
+}
+
+[[nodiscard]] bool IsSupportedSwapChainColorFormat(Format format) noexcept
+{
+    return format == Format::RGBA8Unorm || format == Format::RGBA8Srgb || format == Format::BGRA8Unorm;
+}
+
+[[nodiscard]] bool IsSupportedSwapChainDepthFormat(Format format) noexcept
+{
+    return format == Format::Undefined || format == Format::Depth24PlusStencil8;
+}
+
+} // namespace
+
+void Device::Impl::SetDiagnostic(const char* message) noexcept
+{
+    CopyBoundedString(lastDiagnostic, kDiagnosticCapacity, message);
+}
+
+void Device::Impl::CheckOwnerThread(const char* operation) const noexcept
+{
+    const std::uint32_t currentThreadId = GetCurrentThreadIdValue();
+#if !defined(NDEBUG)
+    MJQ_ASSERT(currentThreadId == ownerThreadId, "Device methods must run on the creating thread");
+#else
+    if (currentThreadId != ownerThreadId)
+    {
+        MJQ_LOG_CRITICAL(logger, "RHI.OpenGL", "Device {} called from a non-owner thread",
+                         operation != nullptr ? operation : "method");
+    }
+#endif
+    (void)operation;
+}
+
+bool Device::Impl::MakeCurrent(void* hdc) noexcept
+{
+    if (hglrc == nullptr || hdc == nullptr)
+    {
+        return false;
+    }
+    if (currentHdc == hdc && GetCurrentGLContext() == hglrc)
+    {
+        return true;
+    }
+    if (!MakeContextCurrent(hdc, hglrc))
+    {
+        SetDiagnostic("wglMakeCurrent failed");
+        return false;
+    }
+    currentHdc = hdc;
+    return true;
+}
+
+bool Device::Impl::MakeCurrentDummy() noexcept
+{
+    return MakeCurrent(dummySurface.hdc);
+}
+
+SwapChainSlot* Device::Impl::FindSwapChain(SwapChainHandle handle) noexcept
+{
+    if (!handle.IsValid() || swapChains == nullptr)
+    {
+        return nullptr;
+    }
+    const std::uint32_t index = handle.Index();
+    if (index >= swapChainCapacity)
+    {
+        return nullptr;
+    }
+    SwapChainSlot& slot = swapChains[index];
+    if (!slot.occupied || slot.generation != handle.Generation())
+    {
+        return nullptr;
+    }
+    return &slot;
+}
+
+const SwapChainSlot* Device::Impl::FindSwapChain(SwapChainHandle handle) const noexcept
+{
+    return const_cast<Device::Impl*>(this)->FindSwapChain(handle);
+}
+
+bool Device::Impl::EnsureSwapChainCapacity(std::uint32_t requiredCapacity) noexcept
+{
+    if (requiredCapacity <= swapChainCapacity)
+    {
+        return true;
+    }
+    if (allocator == nullptr)
+    {
+        return false;
+    }
+
+    std::uint32_t newCapacity = swapChainCapacity == 0U ? kInitialSwapChainCapacity : swapChainCapacity;
+    while (newCapacity < requiredCapacity)
+    {
+        if (newCapacity > (UINT32_MAX / 2U))
+        {
+            newCapacity = requiredCapacity;
+            break;
+        }
+        newCapacity *= 2U;
+    }
+
+    const std::size_t newBytes = static_cast<std::size_t>(newCapacity) * sizeof(SwapChainSlot);
+    void* memory = allocator->Allocate(newBytes, alignof(SwapChainSlot));
+    if (memory == nullptr)
+    {
+        return false;
+    }
+    auto* newSlots = static_cast<SwapChainSlot*>(memory);
+    for (std::uint32_t index = 0U; index < newCapacity; ++index)
+    {
+        newSlots[index] = SwapChainSlot{};
+        newSlots[index].generation = initialGeneration;
+    }
+    if (swapChains != nullptr && swapChainCapacity > 0U)
+    {
+        for (std::uint32_t index = 0U; index < swapChainCapacity; ++index)
+        {
+            newSlots[index] = swapChains[index];
+        }
+        allocator->Deallocate(swapChains, static_cast<std::size_t>(swapChainCapacity) * sizeof(SwapChainSlot),
+                              alignof(SwapChainSlot));
+    }
+    swapChains = newSlots;
+    swapChainCapacity = newCapacity;
+    return true;
+}
+
+void Device::Impl::DestroySwapChainSlot(SwapChainSlot& slot) noexcept
+{
+    if (!slot.occupied)
+    {
+        return;
+    }
+#if !defined(NDEBUG)
+    MJQ_ASSERT(IsLiveWindow(slot.hwnd), "Swap chain HWND must remain valid until DestroySwapChain");
+#endif
+    if (currentHdc != nullptr && currentHdc == slot.hdc)
+    {
+        (void)MakeCurrentDummy();
+    }
+    WglSurface surface{.hwnd = slot.hwnd, .hdc = slot.hdc};
+    ReleaseWindowDc(surface);
+    slot.occupied = false;
+    slot.hwnd = nullptr;
+    slot.hdc = nullptr;
+    AdvanceOrRetireSlotGeneration(slot);
+    if (liveSwapChainCount > 0U)
+    {
+        --liveSwapChainCount;
+    }
+}
+
+void Device::Impl::DestroyAllSwapChains() noexcept
+{
+    if (swapChains == nullptr)
+    {
+        return;
+    }
+    for (std::uint32_t index = 0U; index < swapChainCapacity; ++index)
+    {
+        if (swapChains[index].occupied)
+        {
+            DestroySwapChainSlot(swapChains[index]);
+        }
+    }
+}
+
+void Device::Impl::ReleaseSwapChainStorage() noexcept
+{
+    if (allocator != nullptr && swapChains != nullptr)
+    {
+        allocator->Deallocate(swapChains, static_cast<std::size_t>(swapChainCapacity) * sizeof(SwapChainSlot),
+                              alignof(SwapChainSlot));
+    }
+    swapChains = nullptr;
+    swapChainCapacity = 0U;
+}
+
+void Device::Impl::Shutdown() noexcept
+{
+    if (hglrc != nullptr)
+    {
+        (void)MakeCurrentDummy();
+        if (gl.Finish != nullptr)
+        {
+            gl.Finish();
+        }
+    }
+
+    if (liveSwapChainCount > 0U)
+    {
+        MJQ_LOG_WARNING(logger, "RHI.OpenGL", "Device destroyed with {} live swap chain(s)", liveSwapChainCount);
+    }
+    DestroyAllGpuResources();
+    DestroyAllSwapChains();
+    ReleaseSwapChainStorage();
+
+    ClearCurrentContext();
+    currentHdc = nullptr;
+    DeleteGLContext(hglrc);
+    hglrc = nullptr;
+    DestroyDummyWindow(dummySurface);
+    if (classAcquired)
+    {
+        ReleaseDummyWindowClass();
+        classAcquired = false;
+    }
+}
+
+bool Device::IsBackendSupported(BackendType backend) noexcept
+{
+#if defined(_WIN32)
+    return backend == BackendType::OpenGL;
+#else
+    (void)backend;
+    return false;
+#endif
+}
+
+Core::Result<Device> Device::Create(const DeviceDesc& desc) noexcept
+{
+    if (desc.backend != BackendType::OpenGL || !IsBackendSupported(desc.backend))
+    {
+        return MakeRhiError(RhiError::BackendUnavailable);
+    }
+    if (desc.openGLVersion != OpenGLVersion::GL43 && desc.openGLVersion != OpenGLVersion::GL45)
+    {
+        return MakeRhiError(RhiError::UnsupportedVersion);
+    }
+
+    Core::Allocator* allocator = ResolveAllocator(desc.allocator);
+    void* memory = allocator->Allocate(sizeof(Impl), alignof(Impl));
+    if (memory == nullptr)
+    {
+        return Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+
+    auto* impl = new (memory) Impl();
+    impl->logger = desc.logger;
+    impl->allocator = allocator;
+    impl->ownerThreadId = GetCurrentThreadIdValue();
+    impl->headless = desc.headless;
+    impl->enableValidation = desc.enableValidation;
+    impl->deviceTag = MakeDeviceTag(impl);
+    impl->initialGeneration = MakeInitialGeneration(impl->deviceTag);
+    impl->buffers.initialGeneration = impl->initialGeneration;
+    impl->textures.initialGeneration = impl->initialGeneration;
+    impl->samplers.initialGeneration = impl->initialGeneration;
+    impl->shaders.initialGeneration = impl->initialGeneration;
+    impl->bindGroupLayouts.initialGeneration = impl->initialGeneration;
+    impl->bindGroups.initialGeneration = impl->initialGeneration;
+    impl->pipelines.initialGeneration = impl->initialGeneration;
+    impl->fences.initialGeneration = impl->initialGeneration;
+    impl->moduleInstance = GetRhiModuleInstance();
+    if (impl->moduleInstance == nullptr)
+    {
+        impl->~Impl();
+        allocator->Deallocate(memory, sizeof(Impl), alignof(Impl));
+        return MakeRhiError(RhiError::ContextCreationFailed, "Failed to resolve RHI module instance");
+    }
+
+    const auto failCreate = [&](Core::Error error) noexcept -> Core::Result<Device>
+    {
+        impl->Shutdown();
+        impl->~Impl();
+        allocator->Deallocate(memory, sizeof(Impl), alignof(Impl));
+        return error;
+    };
+
+    if (!AcquireDummyWindowClass())
+    {
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to register dummy window class"));
+    }
+    impl->classAcquired = true;
+
+    WglSurface bootstrapSurface{};
+    void* bootstrapContext = nullptr;
+    if (!CreateHiddenDummyWindow(impl->moduleInstance, bootstrapSurface))
+    {
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to create bootstrap window"));
+    }
+    if (!SetLegacyPixelFormat(bootstrapSurface.hdc))
+    {
+        DestroyDummyWindow(bootstrapSurface);
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to set bootstrap pixel format"));
+    }
+    bootstrapContext = CreateLegacyContext(bootstrapSurface.hdc);
+    if (bootstrapContext == nullptr || !MakeContextCurrent(bootstrapSurface.hdc, bootstrapContext))
+    {
+        DeleteGLContext(bootstrapContext);
+        DestroyDummyWindow(bootstrapSurface);
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to create bootstrap WGL context"));
+    }
+    if (!LoadWglApi(bootstrapSurface.hdc, impl->wgl))
+    {
+        ClearCurrentContext();
+        DeleteGLContext(bootstrapContext);
+        DestroyDummyWindow(bootstrapSurface);
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to load WGL extension entry points"));
+    }
+    ClearCurrentContext();
+    DeleteGLContext(bootstrapContext);
+    DestroyDummyWindow(bootstrapSurface);
+
+    if (!CreateHiddenDummyWindow(impl->moduleInstance, impl->dummySurface))
+    {
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to create dummy window"));
+    }
+    if (!ChooseDevicePixelFormat(impl->dummySurface.hdc, impl->wgl, impl->pixelFormatIndex,
+                                 impl->supportsFramebufferSrgb))
+    {
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to choose a compatible pixel format"));
+    }
+    if (!ApplyPixelFormatIndex(impl->dummySurface.hdc, impl->pixelFormatIndex))
+    {
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to apply dummy pixel format"));
+    }
+
+    const int majorVersion = 4;
+    const int minorVersion = desc.openGLVersion == OpenGLVersion::GL45 ? 5 : 3;
+    bool unsupportedVersion = false;
+    impl->hglrc = CreateCoreProfileContext(impl->dummySurface.hdc, impl->wgl, majorVersion, minorVersion,
+                                           desc.enableValidation, unsupportedVersion);
+    if (impl->hglrc == nullptr)
+    {
+        if (unsupportedVersion)
+        {
+            return failCreate(MakeRhiError(RhiError::UnsupportedVersion));
+        }
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to create OpenGL core context"));
+    }
+    if (!MakeContextCurrent(impl->dummySurface.hdc, impl->hglrc))
+    {
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to activate OpenGL core context"));
+    }
+    impl->currentHdc = impl->dummySurface.hdc;
+
+    const int loadedVersion = gladLoadGLContextUserPtr(&impl->gl, LoadGladProc, impl);
+    if (loadedVersion == 0 || impl->gl.GetIntegerv == nullptr || impl->gl.GetString == nullptr)
+    {
+        return failCreate(MakeRhiError(RhiError::ContextCreationFailed, "Failed to load OpenGL entry points"));
+    }
+
+    GLint actualMajor = 0;
+    GLint actualMinor = 0;
+    impl->gl.GetIntegerv(GL_MAJOR_VERSION, &actualMajor);
+    impl->gl.GetIntegerv(GL_MINOR_VERSION, &actualMinor);
+    if (actualMajor < 4 || (actualMajor == 4 && actualMinor < minorVersion))
+    {
+        return failCreate(MakeRhiError(RhiError::UnsupportedVersion));
+    }
+
+    if (desc.openGLVersion == OpenGLVersion::GL43)
+    {
+        const bool keepClipControl = impl->gl.ARB_clip_control != 0 && impl->gl.ClipControl != nullptr;
+        IsolateOpenGL43Pointers(impl->gl, keepClipControl);
+        impl->capabilities.activeOpenGLVersion = OpenGLVersion::GL43;
+        impl->capabilities.usesDirectStateAccess = false;
+        impl->capabilities.supportsZeroToOneClipDepth = keepClipControl;
+        impl->ops = &GetOpenGL43Ops();
+    }
+    else
+    {
+        if (impl->gl.ClipControl == nullptr || impl->gl.CreateTextures == nullptr)
+        {
+            return failCreate(MakeRhiError(RhiError::UnsupportedVersion));
+        }
+        impl->capabilities.activeOpenGLVersion = OpenGLVersion::GL45;
+        impl->capabilities.usesDirectStateAccess = true;
+        impl->capabilities.supportsZeroToOneClipDepth = true;
+        impl->ops = &GetOpenGL45Ops();
+    }
+
+    impl->info.backend = BackendType::OpenGL;
+    impl->info.apiMajor = static_cast<std::uint32_t>(actualMajor);
+    impl->info.apiMinor = static_cast<std::uint32_t>(actualMinor);
+    CopyBoundedString(impl->info.deviceName, sizeof(impl->info.deviceName),
+                      reinterpret_cast<const char*>(impl->gl.GetString(GL_RENDERER)));
+    CopyBoundedString(impl->info.driverVersion, sizeof(impl->info.driverVersion),
+                      reinterpret_cast<const char*>(impl->gl.GetString(GL_VERSION)));
+
+    impl->capabilities.supportsAnisotropy = impl->gl.EXT_texture_filter_anisotropic != 0;
+    impl->capabilities.supportsDebugLabels = impl->gl.KHR_debug != 0;
+    impl->capabilities.uvOriginBottomLeft = true;
+    impl->capabilities.maxBindGroups = 4U;
+    impl->capabilities.maxBindingsPerGroup = 8U;
+    (void)QueryInteger(impl->gl, GL_MAX_TEXTURE_SIZE, impl->capabilities.maxTextureDimension2D);
+    (void)QueryInteger(impl->gl, GL_MAX_CUBE_MAP_TEXTURE_SIZE, impl->capabilities.maxTextureDimensionCube);
+    (void)QueryInteger(impl->gl, GL_MAX_UNIFORM_BLOCK_SIZE, impl->capabilities.maxUniformBufferRange);
+    (void)QueryInteger(impl->gl, GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, impl->capabilities.uniformBufferOffsetAlignment);
+    if (impl->capabilities.supportsAnisotropy && impl->gl.GetFloatv != nullptr)
+    {
+        GLfloat maxAnisotropy = 1.0F;
+        impl->gl.GetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maxAnisotropy);
+        impl->capabilities.maxAnisotropy = maxAnisotropy;
+    }
+
+    if (impl->gl.Enable != nullptr)
+    {
+        impl->gl.Enable(GL_TEXTURE_CUBE_MAP_SEAMLESS);
+    }
+    if (desc.enableValidation && impl->gl.KHR_debug != 0 && impl->gl.DebugMessageCallback != nullptr)
+    {
+        if (impl->gl.Enable != nullptr)
+        {
+            impl->gl.Enable(GL_DEBUG_OUTPUT);
+            impl->gl.Enable(GL_DEBUG_OUTPUT_SYNCHRONOUS);
+        }
+        impl->gl.DebugMessageCallback(OpenGLDebugCallback, impl->logger);
+    }
+
+    Device device;
+    device.m_impl = impl;
+    return device;
+}
+
+Device::~Device() noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("~Device");
+    Core::Allocator* allocator = m_impl->allocator;
+    m_impl->Shutdown();
+    m_impl->~Impl();
+    if (allocator != nullptr)
+    {
+        allocator->Deallocate(m_impl, sizeof(Impl), alignof(Impl));
+    }
+    m_impl = nullptr;
+}
+
+Device::Device(Device&& other) noexcept : m_impl(other.m_impl)
+{
+    other.m_impl = nullptr;
+}
+
+Device& Device::operator=(Device&& other) noexcept
+{
+    if (this == &other)
+    {
+        return *this;
+    }
+    if (m_impl != nullptr)
+    {
+        m_impl->CheckOwnerThread("operator=");
+        Core::Allocator* allocator = m_impl->allocator;
+        m_impl->Shutdown();
+        m_impl->~Impl();
+        if (allocator != nullptr)
+        {
+            allocator->Deallocate(m_impl, sizeof(Impl), alignof(Impl));
+        }
+        m_impl = nullptr;
+    }
+    m_impl = other.m_impl;
+    other.m_impl = nullptr;
+    return *this;
+}
+
+Core::Result<SwapChainHandle> Device::CreateSwapChain(const SwapChainDesc& desc) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("CreateSwapChain");
+    if (m_impl->headless)
+    {
+        m_impl->SetDiagnostic("Headless devices cannot create swap chains");
+        return MakeRhiError(RhiError::SwapChainCreationFailed);
+    }
+    if (!desc.window.IsValid() || desc.window.system != Core::NativeWindowSystem::Win32)
+    {
+        m_impl->SetDiagnostic("Swap chain window handle is invalid");
+        return MakeRhiError(RhiError::SwapChainCreationFailed);
+    }
+    if (!IsSupportedSwapChainColorFormat(desc.colorFormat) || !IsSupportedSwapChainDepthFormat(desc.depthStencilFormat))
+    {
+        m_impl->SetDiagnostic("Swap chain format is incompatible");
+        return MakeRhiError(RhiError::UnsupportedFormat);
+    }
+    if (desc.colorFormat == Format::RGBA8Srgb && !m_impl->supportsFramebufferSrgb)
+    {
+        m_impl->SetDiagnostic("WGL_FRAMEBUFFER_SRGB_CAPABLE_ARB is unavailable");
+        return MakeRhiError(RhiError::UnsupportedFormat);
+    }
+
+    for (std::uint32_t index = 0U; index < m_impl->swapChainCapacity; ++index)
+    {
+        const SwapChainSlot& slot = m_impl->swapChains[index];
+        if (slot.occupied && slot.hwnd == desc.window.window)
+        {
+            m_impl->SetDiagnostic("HWND already owns a swap chain");
+            return MakeRhiError(RhiError::SwapChainCreationFailed);
+        }
+    }
+
+    std::uint32_t freeIndex = m_impl->swapChainCapacity;
+    for (std::uint32_t index = 0U; index < m_impl->swapChainCapacity; ++index)
+    {
+        if (IsSlotAvailable(m_impl->swapChains[index]))
+        {
+            freeIndex = index;
+            break;
+        }
+    }
+    if (freeIndex == m_impl->swapChainCapacity)
+    {
+        if (!m_impl->EnsureSwapChainCapacity(m_impl->swapChainCapacity + 1U))
+        {
+            return Core::MakeError(Core::ErrorCode::OutOfMemory);
+        }
+        freeIndex = m_impl->liveSwapChainCount;
+        for (std::uint32_t index = 0U; index < m_impl->swapChainCapacity; ++index)
+        {
+            if (IsSlotAvailable(m_impl->swapChains[index]))
+            {
+                freeIndex = index;
+                break;
+            }
+        }
+    }
+    if (freeIndex >= m_impl->swapChainCapacity || !IsSlotAvailable(m_impl->swapChains[freeIndex]))
+    {
+        return Core::MakeError(Core::ErrorCode::OutOfMemory);
+    }
+
+    WglSurface surface{};
+    if (!AcquireWindowDc(desc.window.window, surface))
+    {
+        m_impl->SetDiagnostic("GetDC failed for swap chain window");
+        return MakeRhiError(RhiError::SwapChainCreationFailed);
+    }
+    if (!ApplyPixelFormatIndex(surface.hdc, m_impl->pixelFormatIndex))
+    {
+        ReleaseWindowDc(surface);
+        m_impl->SetDiagnostic("SetPixelFormat failed for swap chain window");
+        return MakeRhiError(RhiError::SwapChainCreationFailed);
+    }
+
+    SwapChainSlot& slot = m_impl->swapChains[freeIndex];
+    slot.occupied = true;
+    slot.hwnd = surface.hwnd;
+    slot.hdc = surface.hdc;
+    slot.width = desc.width;
+    slot.height = desc.height;
+    slot.colorFormat = desc.colorFormat;
+    slot.depthStencilFormat = desc.depthStencilFormat;
+    slot.vsync = desc.vsync;
+    slot.isMinimized = desc.width == 0U && desc.height == 0U;
+    ++m_impl->liveSwapChainCount;
+
+    if (m_impl->MakeCurrent(slot.hdc) && m_impl->wgl.swapIntervalEXT != nullptr)
+    {
+        (void)m_impl->wgl.swapIntervalEXT(slot.vsync ? 1 : 0);
+        (void)m_impl->MakeCurrentDummy();
+    }
+
+    return SwapChainHandle::Pack(freeIndex, slot.generation);
+}
+
+void Device::DestroySwapChain(SwapChainHandle swapChain) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("DestroySwapChain");
+    SwapChainSlot* slot = m_impl->FindSwapChain(swapChain);
+    if (slot == nullptr)
+    {
+        return;
+    }
+    m_impl->DestroySwapChainSlot(*slot);
+}
+
+Core::Result<void> Device::ResizeSwapChain(SwapChainHandle swapChain, std::uint32_t width,
+                                           std::uint32_t height) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("ResizeSwapChain");
+    SwapChainSlot* slot = m_impl->FindSwapChain(swapChain);
+    if (slot == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    slot->width = width;
+    slot->height = height;
+    slot->isMinimized = width == 0U && height == 0U;
+    return Core::Result<void>::Ok();
+}
+
+Core::Result<void> Device::SetSwapChainVsync(SwapChainHandle swapChain, bool vsync) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("SetSwapChainVsync");
+    SwapChainSlot* slot = m_impl->FindSwapChain(swapChain);
+    if (slot == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    if (!m_impl->MakeCurrent(slot->hdc))
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+    if (m_impl->wgl.swapIntervalEXT != nullptr)
+    {
+        (void)m_impl->wgl.swapIntervalEXT(vsync ? 1 : 0);
+    }
+    slot->vsync = vsync;
+    (void)m_impl->MakeCurrentDummy();
+    return Core::Result<void>::Ok();
+}
+
+Core::Result<void> Device::Present(SwapChainHandle swapChain) noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    m_impl->CheckOwnerThread("Present");
+    SwapChainSlot* slot = m_impl->FindSwapChain(swapChain);
+    if (slot == nullptr)
+    {
+        return MakeRhiError(RhiError::InvalidHandle);
+    }
+    if (slot->isMinimized)
+    {
+        return Core::Result<void>::Ok();
+    }
+    if (!m_impl->MakeCurrent(slot->hdc))
+    {
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+    if (!SwapSurfaceBuffers(slot->hdc))
+    {
+        m_impl->SetDiagnostic("SwapBuffers failed");
+        return MakeRhiError(RhiError::DeviceLost);
+    }
+    return Core::Result<void>::Ok();
+}
+
+void Device::WaitIdle() noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return;
+    }
+    m_impl->CheckOwnerThread("WaitIdle");
+    if (m_impl->MakeCurrentDummy() && m_impl->gl.Finish != nullptr)
+    {
+        m_impl->gl.Finish();
+    }
+}
+
+const DeviceInfo& Device::GetInfo() const noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return g_emptyInfo;
+    }
+    m_impl->CheckOwnerThread("GetInfo");
+    return m_impl->info;
+}
+
+const DeviceCapabilities& Device::GetCapabilities() const noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return g_emptyCapabilities;
+    }
+    m_impl->CheckOwnerThread("GetCapabilities");
+    return m_impl->capabilities;
+}
+
+const char* Device::GetLastDiagnosticMessage() const noexcept
+{
+    if (m_impl == nullptr)
+    {
+        return "";
+    }
+    m_impl->CheckOwnerThread("GetLastDiagnosticMessage");
+    return m_impl->lastDiagnostic;
+}
+} // namespace MJQ::RHI

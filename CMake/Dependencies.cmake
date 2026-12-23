@@ -28,5 +28,12 @@ function(mjq_add_third_party_dependencies)
             add_subdirectory("${PROJECT_SOURCE_DIR}/ThirdParty/GLFW" "${CMAKE_CURRENT_BINARY_DIR}/_third_party/GLFW" SYSTEM)
         endblock()
     endif()
+
+    if(NOT TARGET glad)
+        block(SCOPE_FOR VARIABLES)
+            set(CMAKE_COMPILE_WARNING_AS_ERROR OFF)
+            add_subdirectory("${PROJECT_SOURCE_DIR}/ThirdParty/Glad" "${CMAKE_CURRENT_BINARY_DIR}/_third_party/Glad" SYSTEM)
+        endblock()
+    endif()
 endfunction()
 

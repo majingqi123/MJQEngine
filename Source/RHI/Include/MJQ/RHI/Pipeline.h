@@ -1,0 +1,231 @@
+#pragma once
+
+#include <MJQ/Core/Math/MathCommon.h>
+#include <MJQ/Core/Types.h>
+#include <MJQ/RHI/RhiHandles.h>
+#include <MJQ/RHI/RhiTypes.h>
+
+#include <cstddef>
+#include <cstdint>
+
+namespace MJQ::RHI
+{
+/** @brief Maximum bind groups accepted by 1.0 pipelines and command lists. */
+inline constexpr std::uint32_t kMaxBindGroups = 4U;
+/** @brief Maximum bindings accepted inside a single bind group. */
+inline constexpr std::uint32_t kMaxBindingsPerGroup = 8U;
+
+/**
+ * @brief Shader stage flags.
+ */
+enum class ShaderStage : std::uint8_t
+{
+    Vertex = 1U,
+    Fragment = 2U
+};
+
+/**
+ * @brief Shader bytecode or source formats. 1.0 implements GlslSource only.
+ */
+enum class ShaderFormat : std::uint8_t
+{
+    GlslSource = 0,
+    Spirv = 1,
+    Dxil = 2
+};
+
+/**
+ * @brief Resource kinds stored in a bind group layout entry.
+ */
+enum class BindingType : std::uint8_t
+{
+    UniformBuffer = 0,
+    DynamicUniformBuffer = 1,
+    TextureSampler = 2
+};
+
+/**
+ * @brief Vertex attribute component formats.
+ */
+enum class VertexFormat : std::uint8_t
+{
+    Float1,
+    Float2,
+    Float3,
+    Float4,
+    Int4,
+    Uint4,
+    UByte4Norm
+};
+
+/**
+ * @brief Vertex buffer stepping mode.
+ */
+enum class VertexStepMode : std::uint8_t
+{
+    Vertex = 0,
+    Instance = 1
+};
+
+/**
+ * @brief Blend factors for color and alpha.
+ */
+enum class BlendFactor : std::uint8_t
+{
+    Zero,
+    One,
+    SrcAlpha,
+    OneMinusSrcAlpha,
+    DstAlpha,
+    OneMinusDstAlpha
+};
+
+/**
+ * @brief Blend operations.
+ */
+enum class BlendOp : std::uint8_t
+{
+    Add,
+    Subtract,
+    ReverseSubtract
+};
+
+/**
+ * @brief Creation parameters for a shader module.
+ *
+ * code and entryPoint are borrowed only for the synchronous CreateShader call.
+ */
+struct ShaderDesc
+{
+    ShaderStage stage = ShaderStage::Vertex;
+    ShaderFormat format = ShaderFormat::GlslSource;
+    const std::byte* code = nullptr;
+    std::size_t codeSize = 0U;
+    const char* entryPoint = "main";
+};
+
+/**
+ * @brief One binding slot inside a bind group layout.
+ */
+struct BindGroupLayoutEntry
+{
+    std::uint32_t binding = 0U;
+    BindingType type = BindingType::UniformBuffer;
+    ShaderStage visibility = ShaderStage::Vertex;
+};
+
+/**
+ * @brief Creation parameters for a bind group layout. OpenGL maps slot = group * 8 + binding.
+ */
+struct BindGroupLayoutDesc
+{
+    BindGroupLayoutEntry entries[8] = {{.visibility = ShaderStage::Vertex}, {.visibility = ShaderStage::Vertex},
+                                       {.visibility = ShaderStage::Vertex}, {.visibility = ShaderStage::Vertex},
+                                       {.visibility = ShaderStage::Vertex}, {.visibility = ShaderStage::Vertex},
+                                       {.visibility = ShaderStage::Vertex}, {.visibility = ShaderStage::Vertex}};
+    std::uint32_t entryCount = 0U;
+};
+
+/**
+ * @brief One bound resource inside a bind group.
+ */
+struct BindGroupEntry
+{
+    std::uint32_t binding = 0U;
+    BufferHandle buffer{};
+    std::uint64_t bufferOffset = 0U;
+    std::uint64_t bufferSize = 0U;
+    TextureHandle texture{};
+    SamplerHandle sampler{};
+};
+
+/**
+ * @brief Creation parameters for a bind group.
+ */
+struct BindGroupDesc
+{
+    BindGroupLayoutHandle layout{};
+    BindGroupEntry entries[8] = {};
+    std::uint32_t entryCount = 0U;
+};
+
+/**
+ * @brief One vertex attribute.
+ */
+struct VertexAttribute
+{
+    std::uint32_t location = 0U;
+    std::uint32_t bufferSlot = 0U;
+    VertexFormat format = VertexFormat::Float3;
+    std::uint32_t offset = 0U;
+};
+
+/**
+ * @brief Vertex buffer layout for one slot.
+ */
+struct VertexBufferLayout
+{
+    std::uint32_t stride = 0U;
+    VertexStepMode stepMode = VertexStepMode::Vertex;
+};
+
+/**
+ * @brief Rasterizer state. FrontFace defaults to Clockwise.
+ */
+struct RasterizerState
+{
+    CullMode cullMode = CullMode::Back;
+    FrontFace frontFace = FrontFace::Clockwise;
+    PolygonMode polygonMode = PolygonMode::Fill;
+    bool depthClampEnable = false;
+};
+
+/**
+ * @brief Depth test state. 1.0 does not expose stencil test configuration.
+ */
+struct DepthStencilState
+{
+    bool depthTestEnable = true;
+    bool depthWriteEnable = true;
+    CompareOp depthCompareOp = CompareOp::LessEqual;
+};
+
+/**
+ * @brief Color blend state for a graphics pipeline.
+ */
+struct BlendState
+{
+    bool blendEnable = false;
+    BlendFactor srcColor = BlendFactor::One;
+    BlendFactor dstColor = BlendFactor::Zero;
+    BlendOp colorOp = BlendOp::Add;
+    BlendFactor srcAlpha = BlendFactor::One;
+    BlendFactor dstAlpha = BlendFactor::Zero;
+    BlendOp alphaOp = BlendOp::Add;
+};
+
+/**
+ * @brief Immutable graphics pipeline description, including attachment format signatures.
+ */
+struct GraphicsPipelineDesc
+{
+    ShaderHandle vertexShader{};
+    ShaderHandle fragmentShader{};
+    BindGroupLayoutHandle bindGroupLayouts[4] = {};
+    std::uint32_t bindGroupLayoutCount = 0U;
+    VertexBufferLayout vertexBuffers[4] = {};
+    std::uint32_t vertexBufferCount = 0U;
+    VertexAttribute vertexAttributes[16] = {};
+    std::uint32_t vertexAttributeCount = 0U;
+    PrimitiveTopology topology = PrimitiveTopology::TriangleList;
+    RasterizerState rasterizer{};
+    DepthStencilState depthStencil{};
+    BlendState blend{};
+    Core::Math::ClipDepthMode clipDepthMode = Core::Math::ClipDepthMode::MinusOneToOne;
+    Format colorFormats[4] = {};
+    std::uint32_t colorFormatCount = 0U;
+    Format depthStencilFormat = Format::Undefined;
+};
+} // namespace MJQ::RHI
+
+MJQ_ENABLE_BITMASK_OPERATORS(MJQ::RHI::ShaderStage);

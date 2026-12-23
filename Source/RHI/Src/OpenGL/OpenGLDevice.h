@@ -1,0 +1,296 @@
+#pragma once
+
+#include <MJQ/Core/Memory.h>
+#include <MJQ/RHI/Device.h>
+#include <MJQ/RHI/Pipeline.h>
+#include <MJQ/RHI/RenderPass.h>
+#include <MJQ/RHI/Resources.h>
+#include <MJQ/RHI/RhiTypes.h>
+#include <MJQ/RHI/SwapChain.h>
+
+#include <glad/gl.h>
+
+#include <cstdint>
+
+#include "CommandListInternal.h"
+#include "OpenGLOps.h"
+#include "WglContextWin32.h"
+
+namespace MJQ::RHI
+{
+constexpr std::uint32_t kDeviceGenerationTagShift = 16U;
+constexpr std::uint32_t kDeviceGenerationCounterMask = 0xFFFFU;
+
+[[nodiscard]] inline std::uint16_t MakeDeviceTag(const void* identity) noexcept
+{
+    const auto bits = reinterpret_cast<std::uintptr_t>(identity);
+    std::uint32_t mixed = static_cast<std::uint32_t>(bits) ^ static_cast<std::uint32_t>(bits >> 32U);
+    mixed ^= mixed >> 16U;
+    const auto tag = static_cast<std::uint16_t>(mixed);
+    return tag == 0U ? static_cast<std::uint16_t>(1U) : tag;
+}
+
+[[nodiscard]] inline constexpr std::uint32_t MakeInitialGeneration(std::uint16_t deviceTag) noexcept
+{
+    return (static_cast<std::uint32_t>(deviceTag) << kDeviceGenerationTagShift) | 1U;
+}
+
+[[nodiscard]] inline constexpr std::uint32_t NextDeviceGeneration(std::uint32_t generation) noexcept
+{
+    const std::uint32_t tagBits = generation & ~kDeviceGenerationCounterMask;
+    std::uint32_t counter = (generation & kDeviceGenerationCounterMask) + 1U;
+    if (counter == 0U || counter > kDeviceGenerationCounterMask)
+    {
+        counter = 1U;
+    }
+    const std::uint32_t next = tagBits | counter;
+    return next == 0U ? 1U : next;
+}
+
+[[nodiscard]] inline constexpr bool IsDeviceGenerationExhausted(std::uint32_t generation) noexcept
+{
+    return (generation & kDeviceGenerationCounterMask) == kDeviceGenerationCounterMask;
+}
+
+template <typename Slot> [[nodiscard]] inline bool IsSlotAvailable(const Slot& slot) noexcept
+{
+    return !slot.occupied && !slot.retired;
+}
+
+template <typename Slot> inline void AdvanceOrRetireSlotGeneration(Slot& slot) noexcept
+{
+    if (IsDeviceGenerationExhausted(slot.generation))
+    {
+        slot.retired = true;
+        return;
+    }
+    slot.generation = NextDeviceGeneration(slot.generation);
+}
+
+struct SwapChainSlot
+{
+    std::uint32_t generation = 1U;
+    bool occupied = false;
+    bool retired = false;
+    void* hwnd = nullptr;
+    void* hdc = nullptr;
+    std::uint32_t width = 0U;
+    std::uint32_t height = 0U;
+    Format colorFormat = Format::RGBA8Unorm;
+    Format depthStencilFormat = Format::Depth24PlusStencil8;
+    bool vsync = true;
+    bool isMinimized = false;
+};
+
+struct BufferSlot
+{
+    std::uint32_t generation = 1U;
+    bool occupied = false;
+    bool retired = false;
+    GLuint id = 0U;
+    std::uint64_t sizeBytes = 0U;
+    BufferUsage usage = BufferUsage::Vertex;
+};
+
+struct TextureSlot
+{
+    std::uint32_t generation = 1U;
+    bool occupied = false;
+    bool retired = false;
+    GLuint id = 0U;
+    GLenum target = GL_TEXTURE_2D;
+    TextureDesc desc{};
+};
+
+struct SamplerSlot
+{
+    std::uint32_t generation = 1U;
+    bool occupied = false;
+    bool retired = false;
+    GLuint id = 0U;
+};
+
+struct ShaderSlot
+{
+    std::uint32_t generation = 1U;
+    bool occupied = false;
+    bool retired = false;
+    GLuint id = 0U;
+    ShaderStage stage = ShaderStage::Vertex;
+};
+
+struct BindGroupLayoutSlot
+{
+    std::uint32_t generation = 1U;
+    bool occupied = false;
+    bool retired = false;
+    BindGroupLayoutDesc desc{};
+};
+
+struct BindGroupSlot
+{
+    std::uint32_t generation = 1U;
+    bool occupied = false;
+    bool retired = false;
+    BindGroupDesc desc{};
+};
+
+struct PipelineSlot
+{
+    std::uint32_t generation = 1U;
+    bool occupied = false;
+    bool retired = false;
+    GLuint program = 0U;
+    GLuint vao = 0U;
+    GraphicsPipelineDesc desc{};
+};
+
+struct FenceSlot
+{
+    std::uint32_t generation = 1U;
+    bool occupied = false;
+    bool retired = false;
+    GLsync sync = nullptr;
+    bool signaled = false;
+};
+
+struct FramebufferCacheEntry
+{
+    std::uint64_t key = 0U;
+    GLuint fbo = 0U;
+    GLuint colorIds[4] = {};
+    GLint colorMips[4] = {};
+    GLint colorLayers[4] = {};
+    GLuint depthId = 0U;
+    GLint depthMip = 0;
+    GLint depthLayer = 0;
+    std::uint32_t colorCount = 0U;
+    bool occupied = false;
+};
+
+struct PassSignature
+{
+    Format colorFormats[4] = {};
+    std::uint32_t colorFormatCount = 0U;
+    Format depthStencilFormat = Format::Undefined;
+    std::uint32_t width = 0U;
+    std::uint32_t height = 0U;
+    bool isSwapChain = false;
+    bool isMinimized = false;
+    bool isSrgb = false;
+};
+
+struct ReplayState
+{
+    bool inPass = false;
+    bool skipPass = false;
+    PipelineSlot* pipeline = nullptr;
+    BindGroupSlot* bindGroups[kMaxBindGroups] = {};
+    std::uint32_t dynamicOffsets[kMaxBindGroups][kMaxBindingsPerGroup] = {};
+    std::uint32_t dynamicOffsetCounts[kMaxBindGroups] = {};
+    BufferSlot* vertexBuffers[4] = {};
+    std::uint64_t vertexOffsets[4] = {};
+    BufferSlot* indexBuffer = nullptr;
+    IndexType indexType = IndexType::Uint16;
+    std::uint64_t indexOffset = 0U;
+    PassSignature pass{};
+    RenderPassBeginDesc passDesc{};
+};
+
+template <typename Slot> struct ResourcePool
+{
+    Slot* slots = nullptr;
+    std::uint32_t capacity = 0U;
+    std::uint32_t liveCount = 0U;
+    std::uint32_t initialGeneration = 1U;
+};
+
+template <typename Slot, typename Tag>
+[[nodiscard]] inline Slot* FindSlot(ResourcePool<Slot>& pool, Core::Handle<Tag> handle) noexcept
+{
+    if (!handle.IsValid() || pool.slots == nullptr)
+    {
+        return nullptr;
+    }
+    const std::uint32_t index = handle.Index();
+    if (index >= pool.capacity)
+    {
+        return nullptr;
+    }
+    Slot& slot = pool.slots[index];
+    if (!slot.occupied || slot.generation != handle.Generation())
+    {
+        return nullptr;
+    }
+    return &slot;
+}
+
+struct Device::Impl
+{
+    Core::Logger* logger = nullptr;
+    Core::Allocator* allocator = nullptr;
+    std::uint32_t ownerThreadId = 0U;
+    bool classAcquired = false;
+    bool headless = false;
+    bool enableValidation = false;
+    std::uint16_t deviceTag = 0U;
+    std::uint32_t initialGeneration = 1U;
+    bool supportsFramebufferSrgb = false;
+    int pixelFormatIndex = 0;
+    void* moduleInstance = nullptr;
+    WglSurface dummySurface{};
+    void* hglrc = nullptr;
+    void* currentHdc = nullptr;
+    WglApi wgl{};
+    GladGLContext gl{};
+    const OpenGLOps* ops = nullptr;
+    DeviceInfo info{};
+    DeviceCapabilities capabilities{};
+    char lastDiagnostic[256] = {};
+    SwapChainSlot* swapChains = nullptr;
+    std::uint32_t swapChainCapacity = 0U;
+    std::uint32_t liveSwapChainCount = 0U;
+    ResourcePool<BufferSlot> buffers{};
+    ResourcePool<TextureSlot> textures{};
+    ResourcePool<SamplerSlot> samplers{};
+    ResourcePool<ShaderSlot> shaders{};
+    ResourcePool<BindGroupLayoutSlot> bindGroupLayouts{};
+    ResourcePool<BindGroupSlot> bindGroups{};
+    ResourcePool<PipelineSlot> pipelines{};
+    ResourcePool<FenceSlot> fences{};
+    FramebufferCacheEntry* framebufferCache = nullptr;
+    std::uint32_t framebufferCacheCapacity = 0U;
+    std::uint32_t framebufferCacheCount = 0U;
+    std::byte* stagingBytes = nullptr;
+    std::size_t stagingCapacity = 0U;
+
+    void SetDiagnostic(const char* message) noexcept;
+    void CheckOwnerThread(const char* operation) const noexcept;
+    [[nodiscard]] bool MakeCurrent(void* hdc) noexcept;
+    [[nodiscard]] bool MakeCurrentDummy() noexcept;
+    [[nodiscard]] SwapChainSlot* FindSwapChain(SwapChainHandle handle) noexcept;
+    [[nodiscard]] const SwapChainSlot* FindSwapChain(SwapChainHandle handle) const noexcept;
+    [[nodiscard]] bool EnsureSwapChainCapacity(std::uint32_t requiredCapacity) noexcept;
+    void DestroySwapChainSlot(SwapChainSlot& slot) noexcept;
+    void DestroyAllSwapChains() noexcept;
+    void ReleaseSwapChainStorage() noexcept;
+    [[nodiscard]] bool EnsureStagingCapacity(std::size_t requiredBytes) noexcept;
+    void ReleaseStaging() noexcept;
+    void LatchFence(FenceSlot& slot) noexcept;
+    void DestroyAllGpuResources() noexcept;
+    void EvictFramebuffersForTexture(GLuint textureId) noexcept;
+    void DestroyFramebufferCache() noexcept;
+    [[nodiscard]] GLuint AcquireFramebuffer(const RenderPassBeginDesc& desc) noexcept;
+    [[nodiscard]] Core::Error ValidateRenderPass(const RenderPassBeginDesc& desc, PassSignature& outPass) noexcept;
+    [[nodiscard]] Core::Error PrevalidateSubmit(const EncodedCommandStream& stream, FenceHandle signalFence) noexcept;
+    void ApplyClipDepth(Core::Math::ClipDepthMode mode) noexcept;
+    void ApplyPipeline(PipelineSlot& pipeline) noexcept;
+    void BindGroupResources(std::uint32_t groupIndex, const BindGroupSlot& group, const std::uint32_t* dynamicOffsets,
+                            std::uint32_t dynamicOffsetCount) noexcept;
+    void BindVertexBuffers(const ReplayState& state) noexcept;
+    [[nodiscard]] bool BeginPass(const RenderPassBeginDesc& desc, ReplayState& state) noexcept;
+    void EndPass(ReplayState& state) noexcept;
+    [[nodiscard]] bool ReplaySubmit(const EncodedCommandStream& stream) noexcept;
+    void Shutdown() noexcept;
+};
+} // namespace MJQ::RHI

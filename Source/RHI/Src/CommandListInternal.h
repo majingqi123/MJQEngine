@@ -1,0 +1,26 @@
+#pragma once
+
+#include <MJQ/RHI/CommandList.h>
+
+#include <cstddef>
+#include <cstdint>
+
+namespace MJQ::RHI
+{
+struct EncodedCommandStream
+{
+    const std::byte* data = nullptr;
+    std::size_t sizeBytes = 0U;
+    std::uint32_t commandCount = 0U;
+    bool hasStickyError = false;
+    bool isEnded = false;
+};
+
+struct CommandListAccess
+{
+    [[nodiscard]] static bool TryGetEncodedCommandStream(const CommandList& commandList,
+                                                         EncodedCommandStream& outStream) noexcept;
+};
+
+[[nodiscard]] bool TryGetEncodedCommandStream(const CommandList& commandList, EncodedCommandStream& outStream) noexcept;
+} // namespace MJQ::RHI

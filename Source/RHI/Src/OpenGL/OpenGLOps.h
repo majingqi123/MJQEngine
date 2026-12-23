@@ -1,0 +1,57 @@
+#pragma once
+
+#include <MJQ/RHI/Pipeline.h>
+#include <MJQ/RHI/Resources.h>
+#include <MJQ/RHI/RhiTypes.h>
+
+#include <glad/gl.h>
+
+#include <cstdint>
+
+namespace MJQ::RHI
+{
+struct GLFormatMapping
+{
+    GLenum internalFormat = GL_RGBA8;
+    GLenum format = GL_RGBA;
+    GLenum type = GL_UNSIGNED_BYTE;
+    GLenum textureTarget2D = GL_TEXTURE_2D;
+    bool valid = false;
+};
+
+struct OpenGLOps
+{
+    bool usesDirectStateAccess = false;
+
+    void (*createBuffer)(GladGLContext& gl, GLuint& outId, GLuint64 sizeBytes,
+                         const void* initialData) noexcept = nullptr;
+    void (*destroyBuffer)(GladGLContext& gl, GLuint id) noexcept = nullptr;
+    void (*updateBuffer)(GladGLContext& gl, GLuint id, GLuint64 offset, GLuint64 sizeBytes,
+                         const void* data) noexcept = nullptr;
+
+    void (*createTexture)(GladGLContext& gl, GLuint& outId, GLenum target, GLenum internalFormat, GLsizei width,
+                          GLsizei height, GLsizei mipLevels) noexcept = nullptr;
+    void (*destroyTexture)(GladGLContext& gl, GLuint id) noexcept = nullptr;
+    void (*uploadTexture)(GladGLContext& gl, GLuint id, GLenum target, bool isCube, GLint mipLevel, GLint arrayLayer,
+                          GLsizei width, GLsizei height, GLenum format, GLenum type,
+                          const void* pixels) noexcept = nullptr;
+    void (*readTexture)(GladGLContext& gl, GLuint id, GLenum target, bool isCube, GLint mipLevel, GLint arrayLayer,
+                        GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize,
+                        void* pixels) noexcept = nullptr;
+    void (*generateMipmaps)(GladGLContext& gl, GLuint id, GLenum target) noexcept = nullptr;
+
+    void (*createSampler)(GladGLContext& gl, GLuint& outId) noexcept = nullptr;
+    void (*destroySampler)(GladGLContext& gl, GLuint id) noexcept = nullptr;
+    void (*configureSampler)(GladGLContext& gl, GLuint id, GLenum minFilter, GLenum magFilter, GLenum wrapU,
+                             GLenum wrapV, GLenum wrapW, bool compareEnabled, GLenum compareOp, float maxAnisotropy,
+                             float minLod, float maxLod) noexcept = nullptr;
+
+    void (*createVertexArray)(GladGLContext& gl, GLuint& outId) noexcept = nullptr;
+    void (*destroyVertexArray)(GladGLContext& gl, GLuint id) noexcept = nullptr;
+    void (*configureVertexArray)(GladGLContext& gl, GLuint vao, const GraphicsPipelineDesc& desc) noexcept = nullptr;
+};
+
+[[nodiscard]] GLFormatMapping MapFormatToGL(Format format) noexcept;
+[[nodiscard]] const OpenGLOps& GetOpenGL43Ops() noexcept;
+[[nodiscard]] const OpenGLOps& GetOpenGL45Ops() noexcept;
+} // namespace MJQ::RHI

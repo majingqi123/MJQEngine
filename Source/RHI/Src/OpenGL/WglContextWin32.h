@@ -1,0 +1,80 @@
+#pragma once
+
+#include <cstdint>
+
+namespace MJQ::RHI
+{
+/**
+ * @brief Five WGL extension entry points loaded into Device::Impl (no global wgl.c table).
+ */
+struct WglApi
+{
+    using GetExtensionsStringARBFn = const char*(__stdcall*)(void* hdc);
+    using ChoosePixelFormatARBFn = int(__stdcall*)(void* hdc, const int* attribIList, const float* attribFList,
+                                                   unsigned int maxFormats, int* formats, unsigned int* numFormats);
+    using CreateContextAttribsARBFn = void*(__stdcall*)(void* hdc, void* shareContext, const int* attribList);
+    using SwapIntervalEXTFn = int(__stdcall*)(int interval);
+    using GetPixelFormatAttribivARBFn = int(__stdcall*)(void* hdc, int pixelFormat, int layerPlane,
+                                                        unsigned int attributeCount, const int* attributes,
+                                                        int* values);
+
+    GetExtensionsStringARBFn getExtensionsStringARB = nullptr;
+    ChoosePixelFormatARBFn choosePixelFormatARB = nullptr;
+    CreateContextAttribsARBFn createContextAttribsARB = nullptr;
+    SwapIntervalEXTFn swapIntervalEXT = nullptr;
+    GetPixelFormatAttribivARBFn getPixelFormatAttribivARB = nullptr;
+
+    [[nodiscard]] bool IsComplete() const noexcept
+    {
+        return getExtensionsStringARB != nullptr && choosePixelFormatARB != nullptr &&
+               createContextAttribsARB != nullptr && swapIntervalEXT != nullptr && getPixelFormatAttribivARB != nullptr;
+    }
+};
+
+struct WglSurface
+{
+    void* hwnd = nullptr;
+    void* hdc = nullptr;
+};
+
+/**
+ * @brief Returns the HINSTANCE that owns this RHI translation unit.
+ */
+[[nodiscard]] void* GetRhiModuleInstance() noexcept;
+
+/**
+ * @brief Registers the process dummy window class with spinlock-protected refcounting.
+ */
+[[nodiscard]] bool AcquireDummyWindowClass() noexcept;
+
+/**
+ * @brief Releases one dummy window class reference and unregisters at zero.
+ */
+void ReleaseDummyWindowClass() noexcept;
+
+[[nodiscard]] bool CreateHiddenDummyWindow(void* moduleInstance, WglSurface& outSurface) noexcept;
+void DestroyDummyWindow(WglSurface& surface) noexcept;
+
+[[nodiscard]] bool AcquireWindowDc(void* hwnd, WglSurface& outSurface) noexcept;
+void ReleaseWindowDc(WglSurface& surface) noexcept;
+
+[[nodiscard]] bool SetLegacyPixelFormat(void* hdc) noexcept;
+[[nodiscard]] bool ApplyPixelFormatIndex(void* hdc, int pixelFormatIndex) noexcept;
+[[nodiscard]] void* CreateLegacyContext(void* hdc) noexcept;
+void DeleteGLContext(void* hglrc) noexcept;
+[[nodiscard]] bool MakeContextCurrent(void* hdc, void* hglrc) noexcept;
+void ClearCurrentContext() noexcept;
+[[nodiscard]] void* GetCurrentGLContext() noexcept;
+[[nodiscard]] void* GetCurrentDrawDc() noexcept;
+
+[[nodiscard]] bool LoadWglApi(void* hdc, WglApi& api) noexcept;
+[[nodiscard]] bool ChooseDevicePixelFormat(void* hdc, const WglApi& api, int& outPixelFormatIndex,
+                                           bool& outSupportsFramebufferSrgb) noexcept;
+[[nodiscard]] void* CreateCoreProfileContext(void* hdc, const WglApi& api, int majorVersion, int minorVersion,
+                                             bool enableDebug, bool& outUnsupportedVersion) noexcept;
+
+[[nodiscard]] void* LoadOpenGLProcAddress(const char* name) noexcept;
+[[nodiscard]] bool SwapSurfaceBuffers(void* hdc) noexcept;
+[[nodiscard]] bool IsLiveWindow(void* hwnd) noexcept;
+[[nodiscard]] std::uint32_t GetCurrentThreadIdValue() noexcept;
+} // namespace MJQ::RHI

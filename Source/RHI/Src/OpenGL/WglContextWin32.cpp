@@ -1,0 +1,459 @@
+#include <atomic>
+#include <cstdint>
+
+#include "WglContextWin32.h"
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+namespace MJQ::RHI
+{
+namespace
+{
+constexpr wchar_t kDummyWindowClassName[] = L"MJQEngine_RHI_DummyWindow";
+
+constexpr int kWglDrawToWindowARB = 0x2001;
+constexpr int kWglSupportOpenGLARB = 0x2010;
+constexpr int kWglDoubleBufferARB = 0x2011;
+constexpr int kWglPixelTypeARB = 0x2013;
+constexpr int kWglColorBitsARB = 0x2014;
+constexpr int kWglAlphaBitsARB = 0x201B;
+constexpr int kWglDepthBitsARB = 0x2022;
+constexpr int kWglStencilBitsARB = 0x2023;
+constexpr int kWglFramebufferSrgbCapableARB = 0x20A9;
+constexpr int kWglTypeRGBAARB = 0x202B;
+constexpr int kWglContextMajorVersionARB = 0x2091;
+constexpr int kWglContextMinorVersionARB = 0x2092;
+constexpr int kWglContextFlagsARB = 0x2094;
+constexpr int kWglContextProfileMaskARB = 0x9126;
+constexpr int kWglContextDebugBitARB = 0x00000001;
+constexpr int kWglContextCoreProfileBitARB = 0x00000001;
+constexpr DWORD kErrorInvalidVersionARB = 0x2095;
+constexpr DWORD kErrorInvalidProfileARB = 0x2096;
+
+std::atomic_flag g_windowClassLock = ATOMIC_FLAG_INIT;
+std::uint32_t g_windowClassRefCount = 0U;
+HINSTANCE g_windowClassInstance = nullptr;
+
+class WindowClassLockGuard
+{
+public:
+    WindowClassLockGuard() noexcept
+    {
+        while (g_windowClassLock.test_and_set(std::memory_order_acquire))
+        {
+        }
+    }
+
+    ~WindowClassLockGuard() noexcept
+    {
+        g_windowClassLock.clear(std::memory_order_release);
+    }
+
+    WindowClassLockGuard(const WindowClassLockGuard&) = delete;
+    WindowClassLockGuard& operator=(const WindowClassLockGuard&) = delete;
+    WindowClassLockGuard(WindowClassLockGuard&&) = delete;
+    WindowClassLockGuard& operator=(WindowClassLockGuard&&) = delete;
+};
+
+[[nodiscard]] bool IsUsableProcAddress(PROC proc) noexcept
+{
+    const auto value = reinterpret_cast<std::uintptr_t>(proc);
+    return proc != nullptr && value > 3U && value != static_cast<std::uintptr_t>(-1);
+}
+
+[[nodiscard]] PROC LoadWglProcAddress(const char* name) noexcept
+{
+    PROC proc = wglGetProcAddress(name);
+    if (!IsUsableProcAddress(proc))
+    {
+        return nullptr;
+    }
+    return proc;
+}
+
+LRESULT CALLBACK DummyWindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    return DefWindowProcW(hwnd, message, wParam, lParam);
+}
+
+void FillDefaultPixelFormatDescriptor(PIXELFORMATDESCRIPTOR& pfd) noexcept
+{
+    pfd = PIXELFORMATDESCRIPTOR{};
+    pfd.nSize = sizeof(PIXELFORMATDESCRIPTOR);
+    pfd.nVersion = 1;
+    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    pfd.iPixelType = PFD_TYPE_RGBA;
+    pfd.cColorBits = 32;
+    pfd.cAlphaBits = 8;
+    pfd.cDepthBits = 24;
+    pfd.cStencilBits = 8;
+    pfd.iLayerType = PFD_MAIN_PLANE;
+}
+} // namespace
+
+void* GetRhiModuleInstance() noexcept
+{
+    HMODULE module = nullptr;
+    const BOOL ok =
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&GetRhiModuleInstance), &module);
+    if (ok == FALSE)
+    {
+        return nullptr;
+    }
+    return module;
+}
+
+bool AcquireDummyWindowClass() noexcept
+{
+    void* moduleInstance = GetRhiModuleInstance();
+    if (moduleInstance == nullptr)
+    {
+        return false;
+    }
+
+    WindowClassLockGuard lock;
+    if (g_windowClassRefCount == 0U)
+    {
+        WNDCLASSEXW windowClass{};
+        windowClass.cbSize = sizeof(WNDCLASSEXW);
+        windowClass.style = CS_OWNDC;
+        windowClass.lpfnWndProc = DummyWindowProc;
+        windowClass.hInstance = static_cast<HINSTANCE>(moduleInstance);
+        windowClass.lpszClassName = kDummyWindowClassName;
+        const ATOM atom = RegisterClassExW(&windowClass);
+        if (atom == 0)
+        {
+            const DWORD error = GetLastError();
+            if (error != ERROR_CLASS_ALREADY_EXISTS)
+            {
+                return false;
+            }
+        }
+        g_windowClassInstance = static_cast<HINSTANCE>(moduleInstance);
+    }
+    ++g_windowClassRefCount;
+    return true;
+}
+
+void ReleaseDummyWindowClass() noexcept
+{
+    WindowClassLockGuard lock;
+    if (g_windowClassRefCount == 0U)
+    {
+        return;
+    }
+    --g_windowClassRefCount;
+    if (g_windowClassRefCount == 0U && g_windowClassInstance != nullptr)
+    {
+        UnregisterClassW(kDummyWindowClassName, g_windowClassInstance);
+        g_windowClassInstance = nullptr;
+    }
+}
+
+bool CreateHiddenDummyWindow(void* moduleInstance, WglSurface& outSurface) noexcept
+{
+    outSurface = WglSurface{};
+    if (moduleInstance == nullptr)
+    {
+        return false;
+    }
+
+    HWND hwnd = CreateWindowExW(0, kDummyWindowClassName, L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr,
+                                static_cast<HINSTANCE>(moduleInstance), nullptr);
+    if (hwnd == nullptr)
+    {
+        return false;
+    }
+
+    HDC hdc = GetDC(hwnd);
+    if (hdc == nullptr)
+    {
+        DestroyWindow(hwnd);
+        return false;
+    }
+
+    outSurface.hwnd = hwnd;
+    outSurface.hdc = hdc;
+    return true;
+}
+
+void DestroyDummyWindow(WglSurface& surface) noexcept
+{
+    if (surface.hwnd != nullptr && surface.hdc != nullptr)
+    {
+        ReleaseDC(static_cast<HWND>(surface.hwnd), static_cast<HDC>(surface.hdc));
+    }
+    if (surface.hwnd != nullptr)
+    {
+        DestroyWindow(static_cast<HWND>(surface.hwnd));
+    }
+    surface = WglSurface{};
+}
+
+bool AcquireWindowDc(void* hwnd, WglSurface& outSurface) noexcept
+{
+    outSurface = WglSurface{};
+    if (hwnd == nullptr)
+    {
+        return false;
+    }
+    HDC hdc = GetDC(static_cast<HWND>(hwnd));
+    if (hdc == nullptr)
+    {
+        return false;
+    }
+    outSurface.hwnd = hwnd;
+    outSurface.hdc = hdc;
+    return true;
+}
+
+void ReleaseWindowDc(WglSurface& surface) noexcept
+{
+    if (surface.hwnd != nullptr && surface.hdc != nullptr)
+    {
+        ReleaseDC(static_cast<HWND>(surface.hwnd), static_cast<HDC>(surface.hdc));
+    }
+    surface.hdc = nullptr;
+}
+
+bool SetLegacyPixelFormat(void* hdc) noexcept
+{
+    if (hdc == nullptr)
+    {
+        return false;
+    }
+    PIXELFORMATDESCRIPTOR pfd{};
+    FillDefaultPixelFormatDescriptor(pfd);
+    const int pixelFormat = ChoosePixelFormat(static_cast<HDC>(hdc), &pfd);
+    if (pixelFormat == 0)
+    {
+        return false;
+    }
+    return SetPixelFormat(static_cast<HDC>(hdc), pixelFormat, &pfd) != FALSE;
+}
+
+bool ApplyPixelFormatIndex(void* hdc, int pixelFormatIndex) noexcept
+{
+    if (hdc == nullptr || pixelFormatIndex <= 0)
+    {
+        return false;
+    }
+    PIXELFORMATDESCRIPTOR pfd{};
+    FillDefaultPixelFormatDescriptor(pfd);
+    DescribePixelFormat(static_cast<HDC>(hdc), pixelFormatIndex, sizeof(PIXELFORMATDESCRIPTOR), &pfd);
+    return SetPixelFormat(static_cast<HDC>(hdc), pixelFormatIndex, &pfd) != FALSE;
+}
+
+void* CreateLegacyContext(void* hdc) noexcept
+{
+    if (hdc == nullptr)
+    {
+        return nullptr;
+    }
+    return wglCreateContext(static_cast<HDC>(hdc));
+}
+
+void DeleteGLContext(void* hglrc) noexcept
+{
+    if (hglrc != nullptr)
+    {
+        wglDeleteContext(static_cast<HGLRC>(hglrc));
+    }
+}
+
+bool MakeContextCurrent(void* hdc, void* hglrc) noexcept
+{
+    if (hdc == nullptr || hglrc == nullptr)
+    {
+        return false;
+    }
+    return wglMakeCurrent(static_cast<HDC>(hdc), static_cast<HGLRC>(hglrc)) != FALSE;
+}
+
+void ClearCurrentContext() noexcept
+{
+    wglMakeCurrent(nullptr, nullptr);
+}
+
+void* GetCurrentGLContext() noexcept
+{
+    return wglGetCurrentContext();
+}
+
+void* GetCurrentDrawDc() noexcept
+{
+    return wglGetCurrentDC();
+}
+
+bool LoadWglApi(void* hdc, WglApi& api) noexcept
+{
+    api = WglApi{};
+    if (hdc == nullptr)
+    {
+        return false;
+    }
+
+    api.getExtensionsStringARB =
+        reinterpret_cast<WglApi::GetExtensionsStringARBFn>(LoadWglProcAddress("wglGetExtensionsStringARB"));
+    api.choosePixelFormatARB =
+        reinterpret_cast<WglApi::ChoosePixelFormatARBFn>(LoadWglProcAddress("wglChoosePixelFormatARB"));
+    api.createContextAttribsARB =
+        reinterpret_cast<WglApi::CreateContextAttribsARBFn>(LoadWglProcAddress("wglCreateContextAttribsARB"));
+    api.swapIntervalEXT = reinterpret_cast<WglApi::SwapIntervalEXTFn>(LoadWglProcAddress("wglSwapIntervalEXT"));
+    api.getPixelFormatAttribivARB =
+        reinterpret_cast<WglApi::GetPixelFormatAttribivARBFn>(LoadWglProcAddress("wglGetPixelFormatAttribivARB"));
+    return api.IsComplete();
+}
+
+bool ChooseDevicePixelFormat(void* hdc, const WglApi& api, int& outPixelFormatIndex,
+                             bool& outSupportsFramebufferSrgb) noexcept
+{
+    outPixelFormatIndex = 0;
+    outSupportsFramebufferSrgb = false;
+    if (hdc == nullptr || api.choosePixelFormatARB == nullptr)
+    {
+        return false;
+    }
+
+    const auto tryChoose = [&](bool requestSrgb, int& pixelFormat) noexcept -> bool
+    {
+        int attribs[32] = {};
+        int count = 0;
+        attribs[count++] = kWglDrawToWindowARB;
+        attribs[count++] = 1;
+        attribs[count++] = kWglSupportOpenGLARB;
+        attribs[count++] = 1;
+        attribs[count++] = kWglDoubleBufferARB;
+        attribs[count++] = 1;
+        attribs[count++] = kWglPixelTypeARB;
+        attribs[count++] = kWglTypeRGBAARB;
+        attribs[count++] = kWglColorBitsARB;
+        attribs[count++] = 32;
+        attribs[count++] = kWglAlphaBitsARB;
+        attribs[count++] = 8;
+        attribs[count++] = kWglDepthBitsARB;
+        attribs[count++] = 24;
+        attribs[count++] = kWglStencilBitsARB;
+        attribs[count++] = 8;
+        if (requestSrgb)
+        {
+            attribs[count++] = kWglFramebufferSrgbCapableARB;
+            attribs[count++] = 1;
+        }
+        attribs[count++] = 0;
+
+        unsigned int formatCount = 0U;
+        int formats[8] = {};
+        const int ok = api.choosePixelFormatARB(hdc, attribs, nullptr, 8U, formats, &formatCount);
+        if (ok == 0 || formatCount == 0U)
+        {
+            return false;
+        }
+        pixelFormat = formats[0];
+        return pixelFormat > 0;
+    };
+
+    int pixelFormat = 0;
+    if (tryChoose(true, pixelFormat))
+    {
+        outPixelFormatIndex = pixelFormat;
+        outSupportsFramebufferSrgb = true;
+        return true;
+    }
+    if (tryChoose(false, pixelFormat))
+    {
+        outPixelFormatIndex = pixelFormat;
+        outSupportsFramebufferSrgb = false;
+        return true;
+    }
+    return false;
+}
+
+void* CreateCoreProfileContext(void* hdc, const WglApi& api, int majorVersion, int minorVersion, bool enableDebug,
+                               bool& outUnsupportedVersion) noexcept
+{
+    outUnsupportedVersion = false;
+    if (hdc == nullptr || api.createContextAttribsARB == nullptr)
+    {
+        return nullptr;
+    }
+
+    int attribs[16] = {};
+    int count = 0;
+    attribs[count++] = kWglContextMajorVersionARB;
+    attribs[count++] = majorVersion;
+    attribs[count++] = kWglContextMinorVersionARB;
+    attribs[count++] = minorVersion;
+    attribs[count++] = kWglContextProfileMaskARB;
+    attribs[count++] = kWglContextCoreProfileBitARB;
+    if (enableDebug)
+    {
+        attribs[count++] = kWglContextFlagsARB;
+        attribs[count++] = kWglContextDebugBitARB;
+    }
+    attribs[count++] = 0;
+
+    void* context = api.createContextAttribsARB(hdc, nullptr, attribs);
+    if (context == nullptr)
+    {
+        const DWORD error = GetLastError();
+        if (error == kErrorInvalidVersionARB || error == kErrorInvalidProfileARB)
+        {
+            outUnsupportedVersion = true;
+        }
+    }
+    return context;
+}
+
+void* LoadOpenGLProcAddress(const char* name) noexcept
+{
+    if (name == nullptr)
+    {
+        return nullptr;
+    }
+
+    PROC wglProc = wglGetProcAddress(name);
+    if (IsUsableProcAddress(wglProc))
+    {
+        return reinterpret_cast<void*>(wglProc);
+    }
+
+    HMODULE openGLModule = GetModuleHandleW(L"opengl32.dll");
+    if (openGLModule == nullptr)
+    {
+        return nullptr;
+    }
+    PROC coreProc = GetProcAddress(openGLModule, name);
+    if (!IsUsableProcAddress(coreProc))
+    {
+        return nullptr;
+    }
+    return reinterpret_cast<void*>(coreProc);
+}
+
+bool SwapSurfaceBuffers(void* hdc) noexcept
+{
+    if (hdc == nullptr)
+    {
+        return false;
+    }
+    return SwapBuffers(static_cast<HDC>(hdc)) != FALSE;
+}
+
+bool IsLiveWindow(void* hwnd) noexcept
+{
+    return hwnd != nullptr && IsWindow(static_cast<HWND>(hwnd)) != FALSE;
+}
+
+std::uint32_t GetCurrentThreadIdValue() noexcept
+{
+    return static_cast<std::uint32_t>(GetCurrentThreadId());
+}
+} // namespace MJQ::RHI

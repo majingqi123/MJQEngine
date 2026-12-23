@@ -1,0 +1,80 @@
+#pragma once
+
+#include <MJQ/RHI/RhiHandles.h>
+#include <MJQ/RHI/RhiTypes.h>
+
+#include <cstdint>
+
+namespace MJQ::RHI
+{
+/**
+ * @brief Clear color used by LoadOp::Clear.
+ */
+struct ClearColor
+{
+    float r = 0.0F;
+    float g = 0.0F;
+    float b = 0.0F;
+    float a = 1.0F;
+};
+
+/**
+ * @brief Clear depth and stencil used by LoadOp::Clear.
+ *
+ * stencil is cleared together with depth when the attachment is Depth24PlusStencil8.
+ */
+struct ClearDepthStencil
+{
+    float depth = 1.0F;
+    std::uint32_t stencil = 0U;
+};
+
+/**
+ * @brief One color attachment for an offscreen render pass.
+ *
+ * arrayLayer selects a TexCube face (0..5) or 0 for Tex2D.
+ */
+struct ColorAttachmentDesc
+{
+    TextureHandle texture{};
+    std::uint32_t mipLevel = 0U;
+    std::uint32_t arrayLayer = 0U;
+    LoadOp loadOp = LoadOp::Clear;
+    StoreOp storeOp = StoreOp::Store;
+    ClearColor clearValue{};
+};
+
+/**
+ * @brief Depth-stencil attachment for an offscreen render pass.
+ *
+ * arrayLayer selects a TexCube face (0..5) or 0 for Tex2D.
+ */
+struct DepthStencilAttachmentDesc
+{
+    TextureHandle texture{};
+    std::uint32_t mipLevel = 0U;
+    std::uint32_t arrayLayer = 0U;
+    LoadOp depthLoadOp = LoadOp::Clear;
+    StoreOp depthStoreOp = StoreOp::Store;
+    ClearDepthStencil clearValue{};
+};
+
+/**
+ * @brief Dynamic render-pass begin parameters.
+ *
+ * When swapChain is valid, offscreen attachments must be empty. Otherwise up to four color attachments
+ * and an optional depth-stencil attachment may be supplied. 1.0 has no generic CopyBuffer/CopyTexture commands.
+ */
+struct RenderPassBeginDesc
+{
+    SwapChainHandle swapChain{};
+    LoadOp swapChainColorLoadOp = LoadOp::Clear;
+    ClearColor swapChainClearColor{};
+    LoadOp swapChainDepthLoadOp = LoadOp::Clear;
+    ClearDepthStencil swapChainClearDepth{};
+    ColorAttachmentDesc colorAttachments[4] = {};
+    std::uint32_t colorAttachmentCount = 0U;
+    DepthStencilAttachmentDesc depthStencilAttachment{};
+    bool hasDepthStencil = false;
+};
+} // namespace MJQ::RHI

@@ -1,0 +1,24 @@
+#pragma once
+
+#include <MJQ/Core/NativeWindowHandle.h>
+#include <MJQ/RHI/RhiTypes.h>
+
+#include <cstdint>
+
+namespace MJQ::RHI
+{
+/**
+ * @brief Creation parameters for a window swap chain.
+ *
+ * window must remain valid until the swap chain is destroyed. RHI sets the pixel format once per HWND.
+ */
+struct SwapChainDesc
+{
+    Core::NativeWindowHandle window{};
+    std::uint32_t width = 1280U;
+    std::uint32_t height = 720U;
+    Format colorFormat = Format::RGBA8Unorm;
+    Format depthStencilFormat = Format::Depth24PlusStencil8;
+    bool vsync = true;
+};
+} // namespace MJQ::RHI

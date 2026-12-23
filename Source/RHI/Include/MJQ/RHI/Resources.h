@@ -1,0 +1,124 @@
+#pragma once
+
+#include <MJQ/Core/Types.h>
+#include <MJQ/RHI/RhiTypes.h>
+
+#include <cstddef>
+#include <cstdint>
+
+namespace MJQ::RHI
+{
+/**
+ * @brief Buffer usage flags.
+ */
+enum class BufferUsage : std::uint32_t
+{
+    Vertex = 1U,
+    Index = 2U,
+    Uniform = 4U,
+    CopySrc = 8U,
+    CopyDst = 16U
+};
+
+/**
+ * @brief Texture dimensionality. Cube faces are ordered 0:+X, 1:-X, 2:+Y, 3:-Y, 4:+Z, 5:-Z.
+ */
+enum class TextureDimension : std::uint8_t
+{
+    Tex2D,
+    TexCube
+};
+
+/**
+ * @brief Texture usage flags.
+ */
+enum class TextureUsage : std::uint32_t
+{
+    Sampled = 1U,
+    RenderAttachment = 2U,
+    CopySrc = 4U,
+    CopyDst = 8U
+};
+
+/**
+ * @brief Sampler minification, magnification, and mip filters.
+ */
+enum class FilterMode : std::uint8_t
+{
+    Nearest,
+    Linear
+};
+
+/**
+ * @brief Sampler address modes.
+ */
+enum class AddressMode : std::uint8_t
+{
+    Repeat,
+    MirroredRepeat,
+    ClampToEdge
+};
+
+/**
+ * @brief Creation parameters for a GPU buffer.
+ *
+ * initialData is borrowed only for the synchronous CreateBuffer call.
+ */
+struct BufferDesc
+{
+    std::uint64_t sizeBytes = 0U;
+    BufferUsage usage = BufferUsage::Vertex;
+    const void* initialData = nullptr;
+};
+
+/**
+ * @brief Creation parameters for a 2D or cube texture.
+ */
+struct TextureDesc
+{
+    std::uint32_t width = 1U;
+    std::uint32_t height = 1U;
+    std::uint32_t mipLevels = 1U;
+    TextureDimension dimension = TextureDimension::Tex2D;
+    Format format = Format::RGBA8Unorm;
+    TextureUsage usage = TextureUsage::Sampled;
+};
+
+/**
+ * @brief CPU texel region used by UpdateTexture.
+ *
+ * data is borrowed only for the synchronous UpdateTexture call. Row 0 is the top of the image
+ * for both Tex2D and each TexCube face.
+ */
+struct TextureDataRegion
+{
+    const void* data = nullptr;
+    std::size_t sizeBytes = 0U;
+    std::uint32_t mipLevel = 0U;
+    std::uint32_t arrayLayer = 0U;
+    std::uint32_t width = 0U;
+    std::uint32_t height = 0U;
+    std::uint32_t rowPitchBytes = 0U;
+};
+
+/**
+ * @brief Creation parameters for a sampler.
+ */
+struct SamplerDesc
+{
+    FilterMode minFilter = FilterMode::Linear;
+    FilterMode magFilter = FilterMode::Linear;
+    FilterMode mipFilter = FilterMode::Linear;
+    AddressMode addressU = AddressMode::Repeat;
+    AddressMode addressV = AddressMode::Repeat;
+    AddressMode addressW = AddressMode::Repeat;
+    CompareOp compareOp = CompareOp::LessEqual;
+    bool compareEnabled = false;
+    float maxAnisotropy = 1.0F;
+    float minLod = 0.0F;
+    float maxLod = 1000.0F;
+};
+} // namespace MJQ::RHI
+
+MJQ_ENABLE_BITMASK_OPERATORS(MJQ::RHI::BufferUsage);
+MJQ_ENABLE_BITMASK_OPERATORS(MJQ::RHI::TextureUsage);

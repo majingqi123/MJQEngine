@@ -1,0 +1,234 @@
+#include <cstdint>
+
+#include "OpenGLOps.h"
+
+namespace MJQ::RHI
+{
+namespace
+{
+void CreateBuffer45(GladGLContext& gl, GLuint& outId, GLuint64 sizeBytes, const void* initialData) noexcept
+{
+    outId = 0U;
+    gl.CreateBuffers(1, &outId);
+    gl.NamedBufferData(outId, static_cast<GLsizeiptr>(sizeBytes), initialData, GL_DYNAMIC_DRAW);
+}
+
+void DestroyBuffer45(GladGLContext& gl, GLuint id) noexcept
+{
+    if (id != 0U)
+    {
+        gl.DeleteBuffers(1, &id);
+    }
+}
+
+void UpdateBuffer45(GladGLContext& gl, GLuint id, GLuint64 offset, GLuint64 sizeBytes, const void* data) noexcept
+{
+    gl.NamedBufferSubData(id, static_cast<GLintptr>(offset), static_cast<GLsizeiptr>(sizeBytes), data);
+}
+
+void CreateTexture45(GladGLContext& gl, GLuint& outId, GLenum target, GLenum internalFormat, GLsizei width,
+                     GLsizei height, GLsizei mipLevels) noexcept
+{
+    outId = 0U;
+    gl.CreateTextures(target, 1, &outId);
+    gl.TextureStorage2D(outId, mipLevels, internalFormat, width, height);
+    gl.TextureParameteri(outId, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    gl.TextureParameteri(outId, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl.TextureParameteri(outId, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl.TextureParameteri(outId, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl.TextureParameteri(outId, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+    gl.TextureParameteri(outId, GL_TEXTURE_BASE_LEVEL, 0);
+    gl.TextureParameteri(outId, GL_TEXTURE_MAX_LEVEL, mipLevels - 1);
+}
+
+void DestroyTexture45(GladGLContext& gl, GLuint id) noexcept
+{
+    if (id != 0U)
+    {
+        gl.DeleteTextures(1, &id);
+    }
+}
+
+void UploadTexture45(GladGLContext& gl, GLuint id, GLenum target, bool isCube, GLint mipLevel, GLint arrayLayer,
+                     GLsizei width, GLsizei height, GLenum format, GLenum type, const void* pixels) noexcept
+{
+    (void)target;
+    if (isCube)
+    {
+        gl.TextureSubImage3D(id, mipLevel, 0, 0, arrayLayer, width, height, 1, format, type, pixels);
+    }
+    else
+    {
+        gl.TextureSubImage2D(id, mipLevel, 0, 0, width, height, format, type, pixels);
+    }
+}
+
+void ReadTexture45(GladGLContext& gl, GLuint id, GLenum target, bool isCube, GLint mipLevel, GLint arrayLayer,
+                   GLsizei width, GLsizei height, GLenum format, GLenum type, GLsizei bufSize, void* pixels) noexcept
+{
+    (void)target;
+    if (isCube)
+    {
+        gl.GetTextureSubImage(id, mipLevel, 0, 0, arrayLayer, width, height, 1, format, type, bufSize, pixels);
+    }
+    else
+    {
+        gl.GetTextureImage(id, mipLevel, format, type, bufSize, pixels);
+    }
+}
+
+void GenerateMipmaps45(GladGLContext& gl, GLuint id, GLenum target) noexcept
+{
+    (void)target;
+    gl.GenerateTextureMipmap(id);
+}
+
+void CreateSampler45(GladGLContext& gl, GLuint& outId) noexcept
+{
+    outId = 0U;
+    gl.CreateSamplers(1, &outId);
+}
+
+void DestroySampler45(GladGLContext& gl, GLuint id) noexcept
+{
+    if (id != 0U)
+    {
+        gl.DeleteSamplers(1, &id);
+    }
+}
+
+void ConfigureSampler45(GladGLContext& gl, GLuint id, GLenum minFilter, GLenum magFilter, GLenum wrapU, GLenum wrapV,
+                        GLenum wrapW, bool compareEnabled, GLenum compareOp, float maxAnisotropy, float minLod,
+                        float maxLod) noexcept
+{
+    gl.SamplerParameteri(id, GL_TEXTURE_MIN_FILTER, static_cast<GLint>(minFilter));
+    gl.SamplerParameteri(id, GL_TEXTURE_MAG_FILTER, static_cast<GLint>(magFilter));
+    gl.SamplerParameteri(id, GL_TEXTURE_WRAP_S, static_cast<GLint>(wrapU));
+    gl.SamplerParameteri(id, GL_TEXTURE_WRAP_T, static_cast<GLint>(wrapV));
+    gl.SamplerParameteri(id, GL_TEXTURE_WRAP_R, static_cast<GLint>(wrapW));
+    gl.SamplerParameterf(id, GL_TEXTURE_MIN_LOD, minLod);
+    gl.SamplerParameterf(id, GL_TEXTURE_MAX_LOD, maxLod);
+    if (compareEnabled)
+    {
+        gl.SamplerParameteri(id, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+        gl.SamplerParameteri(id, GL_TEXTURE_COMPARE_FUNC, static_cast<GLint>(compareOp));
+    }
+    else
+    {
+        gl.SamplerParameteri(id, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+    }
+    if (maxAnisotropy > 1.0F)
+    {
+        gl.SamplerParameterf(id, GL_TEXTURE_MAX_ANISOTROPY_EXT, maxAnisotropy);
+    }
+}
+
+void CreateVertexArray45(GladGLContext& gl, GLuint& outId) noexcept
+{
+    outId = 0U;
+    gl.CreateVertexArrays(1, &outId);
+}
+
+void DestroyVertexArray45(GladGLContext& gl, GLuint id) noexcept
+{
+    if (id != 0U)
+    {
+        gl.DeleteVertexArrays(1, &id);
+    }
+}
+
+void GetVertexFormatLayout45(VertexFormat format, GLint& componentCount, GLenum& type, GLboolean& normalized,
+                             bool& integer) noexcept
+{
+    integer = false;
+    normalized = GL_FALSE;
+    switch (format)
+    {
+        case VertexFormat::Float1:
+            componentCount = 1;
+            type = GL_FLOAT;
+            break;
+        case VertexFormat::Float2:
+            componentCount = 2;
+            type = GL_FLOAT;
+            break;
+        case VertexFormat::Float3:
+            componentCount = 3;
+            type = GL_FLOAT;
+            break;
+        case VertexFormat::Float4:
+            componentCount = 4;
+            type = GL_FLOAT;
+            break;
+        case VertexFormat::Int4:
+            componentCount = 4;
+            type = GL_INT;
+            integer = true;
+            break;
+        case VertexFormat::Uint4:
+            componentCount = 4;
+            type = GL_UNSIGNED_INT;
+            integer = true;
+            break;
+        case VertexFormat::UByte4Norm:
+            componentCount = 4;
+            type = GL_UNSIGNED_BYTE;
+            normalized = GL_TRUE;
+            break;
+        default:
+            componentCount = 3;
+            type = GL_FLOAT;
+            break;
+    }
+}
+
+void ConfigureVertexArray45(GladGLContext& gl, GLuint vao, const GraphicsPipelineDesc& desc) noexcept
+{
+    for (std::uint32_t index = 0U; index < desc.vertexAttributeCount; ++index)
+    {
+        const VertexAttribute& attribute = desc.vertexAttributes[index];
+        GLint componentCount = 3;
+        GLenum type = GL_FLOAT;
+        GLboolean normalized = GL_FALSE;
+        bool integer = false;
+        GetVertexFormatLayout45(attribute.format, componentCount, type, normalized, integer);
+        gl.EnableVertexArrayAttrib(vao, attribute.location);
+        if (integer)
+        {
+            gl.VertexArrayAttribIFormat(vao, attribute.location, componentCount, type, attribute.offset);
+        }
+        else
+        {
+            gl.VertexArrayAttribFormat(vao, attribute.location, componentCount, type, normalized, attribute.offset);
+        }
+        gl.VertexArrayAttribBinding(vao, attribute.location, attribute.bufferSlot);
+    }
+    for (std::uint32_t slot = 0U; slot < desc.vertexBufferCount; ++slot)
+    {
+        const GLuint divisor = desc.vertexBuffers[slot].stepMode == VertexStepMode::Instance ? 1U : 0U;
+        gl.VertexArrayBindingDivisor(vao, slot, divisor);
+    }
+}
+
+constexpr OpenGLOps kOpenGL45Ops{.usesDirectStateAccess = true,
+                                 .createBuffer = CreateBuffer45,
+                                 .destroyBuffer = DestroyBuffer45,
+                                 .updateBuffer = UpdateBuffer45,
+                                 .createTexture = CreateTexture45,
+                                 .destroyTexture = DestroyTexture45,
+                                 .uploadTexture = UploadTexture45,
+                                 .readTexture = ReadTexture45,
+                                 .generateMipmaps = GenerateMipmaps45,
+                                 .createSampler = CreateSampler45,
+                                 .destroySampler = DestroySampler45,
+                                 .configureSampler = ConfigureSampler45,
+                                 .createVertexArray = CreateVertexArray45,
+                                 .destroyVertexArray = DestroyVertexArray45,
+                                 .configureVertexArray = ConfigureVertexArray45};
+} // namespace
+
+const OpenGLOps& GetOpenGL45Ops() noexcept
+{
+    return kOpenGL45Ops;
+}
+} // namespace MJQ::RHI

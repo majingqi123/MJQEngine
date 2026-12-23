@@ -1,5 +1,7 @@
 #include <MJQ/Core/BuildInfo.h>
+#include <MJQ/Debug/Debug.h>
 #include <MJQ/Platform/Platform.h>
+#include <MJQ/RHI/RHI.h>
 
 #include <cstring>
 #include <iostream>
@@ -43,6 +45,36 @@ int main()
         return 6;
     }
     system.PollEvents();
+
+    if (!MJQ::RHI::Device::IsBackendSupported(MJQ::RHI::BackendType::OpenGL))
+    {
+        return 7;
+    }
+    auto commandResult = MJQ::RHI::CommandList::Create();
+    if (commandResult.HasError())
+    {
+        return 8;
+    }
+    MJQ::RHI::CommandList commands = std::move(commandResult.Value());
+    if (commands.Begin().HasError() || commands.End().HasError())
+    {
+        return 9;
+    }
+
+    auto debugResult = MJQ::Debug::DebugContext::Create();
+    if (debugResult.HasError())
+    {
+        return 10;
+    }
+    MJQ::Debug::DebugContext debugContext = std::move(debugResult.Value());
+    debugContext.BeginFrame(0.016);
+    debugContext.DrawLine(MJQ::Core::Math::Vec3::Zero(), MJQ::Core::Math::Vec3::UnitX());
+    const auto debugSnapshot = debugContext.ExtractDrawSnapshot();
+    if (debugSnapshot.depthTestedVertexCount != 2U)
+    {
+        return 11;
+    }
+    debugContext.EndFrame();
 
     std::cout << "ConsumerTest OK | Shared=" << (info.isSharedBuild ? "ON" : "OFF") << '\n';
     return 0;

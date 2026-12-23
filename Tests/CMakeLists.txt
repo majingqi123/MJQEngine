@@ -83,3 +83,22 @@ target_link_libraries(MJQRHITests
 )
 
 catch_discover_tests(MJQRHITests)
+
+add_executable(MJQDebugTests
+    Debug/DebugLifecycleAndOutputTests.cpp
+    Debug/DebugStatsTests.cpp
+    Debug/DebugDrawTests.cpp
+)
+
+set_target_properties(MJQDebugTests PROPERTIES
+    CXX_EXTENSIONS OFF
+)
+
+target_link_libraries(MJQDebugTests
+    PRIVATE
+        MJQ::Engine
+        Catch2::Catch2WithMain
+        "$<BUILD_INTERFACE:MJQBuildOptions>"
+)
+
+catch_discover_tests(MJQDebugTests)

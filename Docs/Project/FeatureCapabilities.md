@@ -5,8 +5,8 @@ ReadWhen: 评估当前引擎实际具备哪些功能、核对模块实现进度�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-22
-Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007
+Updated: 2026-12-23
+Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008
 ---
 
 # MJQEngine 功能实现现状
@@ -38,5 +38,5 @@ Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/Docume
 | Resource | 资源加载、缓存、生命周期管理（模型/图片格式） | **未实现** |
 | Scene | 场景、实体、组件、变换层级 | **未实现** |
 | Runtime | 引擎初始化、主循环、应用程序入口、模块生命周期 | **未实现** |
-| Debug | 性能统计、调试绘制、调试信息输出 | **未实现** |
+| Debug | 性能统计、调试绘制、调试信息输出 | **已实现**（2026-12-23 REQ-0009 验收通过，`ADR-0008`、`Debug.md`） |
 | SDK | 1.0 完整 SDK 打包与天空盒项目模板 | **未实现**（仅具备最小 `MJQEngineConfig.cmake` 导出骨架） |

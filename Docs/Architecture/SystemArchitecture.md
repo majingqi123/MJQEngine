@@ -5,8 +5,8 @@ ReadWhen: 设计或实现任何引擎运行时模块、检查模块依赖方向�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-17
-Related: ADR-0004, ADR-0001, ADR-0002, ../Project/ProjectOverview.md, ../Project/Scope.md, ../Project/FeatureCapabilities.md, ../Standards/CodingStandards.md, ../Standards/NamingConventions.md
+Updated: 2026-12-23
+Related: ADR-0004, ADR-0001, ADR-0002, ADR-0008, ../Project/ProjectOverview.md, ../Project/Scope.md, ../Project/FeatureCapabilities.md, ../Standards/CodingStandards.md, ../Standards/NamingConventions.md
 ---
 
 # MJQEngine 总体架构与模块依赖
@@ -61,7 +61,7 @@ flowchart TD
 | `Platform` | `MJQPlatform` / `MJQ::Platform` | `PUBLIC`: `Core` | 无 API 窗口（`GLFW_NO_API`）与 `NativeWindowHandle` 提取、键盘/鼠标输入、高精度时间、文件系统读取 | 不创建 OpenGL 上下文，不调用图形 API，不管理资产语义 |
 | `RHI` | `MJQRHI` / `MJQ::RHI` | `PUBLIC`: `Core` | 显式图形抽象（`Device`、`SwapChain`、`Buffer`、`Texture`、`PipelineState`、`CommandList`、`Fence`）及 1.0 OpenGL 后端（通过 `NativeWindowHandle` 管理 WGL 上下文与 `Present`/`Resize`） | 不依赖 `Platform`（不碰窗口事件/输入），不理解材质/相机/场景 |
 | `Resource` | `MJQResource` / `MJQ::Resource` | `PUBLIC`: `Core`；`PRIVATE`: `Platform` | 资产加载（统一为“字节块 + 格式标签”）、CPU 侧资产数据与世代句柄缓存、卸载与变更事件队列 | **不依赖 `RHI`**，不创建 GPU 对象，不做场景管理 |
-| `Debug` | `MJQDebug` / `MJQ::Debug` | `PUBLIC`: `Core` | 显式 `DebugContext`（仅注入 `Scene`/`Renderer`/`Runtime`）、帧性能统计汇总、调试线框/文本收集缓冲（`Scope.md` 的调试绘制由 `Debug` 收集、`Renderer` 消费快照绘制） | **不包含调试界面（UI）**，不反向依赖 `Renderer` 或 `RHI` |
+| `Debug` | `MJQDebug` / `MJQ::Debug` | `PUBLIC`: `Core` | 显式 `DebugContext`（仅注入 `Scene`/`Renderer`/`Runtime`）、帧性能统计汇总、调试线框收集缓冲与结构化摘要输出（`Scope.md` 的调试绘制由 `Debug` 收集、`Renderer` 消费快照绘制） | **不包含调试界面（UI）**，不反向依赖 `Renderer` 或 `RHI` |
 | `Scene` | `MJQScene` / `MJQ::Scene` | `PUBLIC`: `Core`、`Resource`、`Debug` | 场景、实体、变换层级、引用 `ResourceHandle` 与 POD 参数的基础数据组件，提供只读遍历视图供帧提取 | 不依赖 `RHI`/`Renderer`/`Platform`（输入仅由应用在 `OnUpdate` 读取 `Platform`）；**组件生命周期（`Start`/`Update`）留待阶段 2 `Scene` 模块单独设计** |
 | `Renderer` | `MJQRenderer` / `MJQ::Renderer` | `PUBLIC`: `Core`、`RHI`、`Resource`、`Debug` | 管线无关的 `RenderSceneView`、资产句柄到 `RHI` GPU 资源映射缓存、可切换 `RenderPipeline` 抽象（1.0 实现 `ForwardPipeline`）、相机/材质/天空盒/基础光照、`Shaders/` 经 `Resource` 获取、消费 `Debug` 几何快照 | **不依赖 `Scene`**，不直接读取 `Scene` 对象，不直接调用 `Platform` 文件系统 |
 | `Runtime` | `MJQRuntime` / `MJQ::Runtime` | 全部 7 个下层模块 | 持有显式 `EngineContext`、按序初始化与逆序销毁、方式 A `Application` 回调托管主循环、帧内 5 阶段调度与 `Scene → RenderSceneView` 提取桥接 | 不含游戏业务逻辑或编辑器功能；`EngineContext` 不得透出至低层模块头文件 |
@@ -119,3 +119,4 @@ flowchart TD
 | 日期 | 内容 |
 |---|---|
 | 2026-12-17 | 初版批准（REQ-0005 / PROP-0005 v3 / ADR-0004）：确立 8 模块严格单向 DAG、无 `C4251` 风险的 ABI 边界、方式 A 生命周期与线程/管线扩展预留。 |
+| 2026-12-23 | 随 REQ-0009 / PROP-0009 v2 / ADR-0008 获批，将 `Debug` 模块职责措辞由“调试线框/文本收集缓冲”修订为“调试线框收集缓冲与结构化摘要输出”。 |

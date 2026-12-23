@@ -5,8 +5,8 @@ ReadWhen: 撰写或阅读项目文档、确认专有名词统一叫法或新增�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-22
-Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007
+Updated: 2026-12-23
+Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008
 ---
 
 # MJQEngine 术语表
@@ -40,3 +40,5 @@ Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../A
 | **`CommandList`** | `RHI` 的纯 CPU 连续字节流延迟命令录制器，录制期零图形 API 调用，提交时由 `Device::Submit` 整体预校验并回放 | `ADR-0004`、`ADR-0007`、[RHI.md](../Architecture/Modules/RHI.md) |
 | **`GraphicsPipeline`** | `RHI` 的不可变图形管线句柄，封装着色器、绑定组布局、顶点输入、光栅化、深度、`ClipDepthMode` 与附件格式签名 | `ADR-0007`、[RHI.md](../Architecture/Modules/RHI.md) |
 | **`SwapChain`** | `RHI` 基于 `Core::NativeWindowHandle` 管理的窗口呈现交换链句柄，负责尺寸重建、VSync 与 `Present` | `ADR-0004`、`ADR-0007`、[RHI.md](../Architecture/Modules/RHI.md) |
+| **`DebugContext`** | `Debug` 模块的显式调试宿主（仅含 `Impl*`），提供帧状态机、有界预分配性能统计、CPU 作用域计时、双深度桶线段快照与结构化摘要输出 | `ADR-0004`、`ADR-0008`、[Debug.md](../Architecture/Modules/Debug.md) |
+| **`DebugDrawSnapshot` / `DebugStatsSnapshot`** | `Debug` 输出的纯 POD 冻结绘制与归档统计只读快照视图，用于隔离逻辑写入与渲染/摘要消费 | `ADR-0008`、[Debug.md](../Architecture/Modules/Debug.md) |

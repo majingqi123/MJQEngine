@@ -1,4 +1,5 @@
 #include <MJQ/Core/BuildInfo.h>
+#include <MJQ/Debug/Debug.h>
 #include <MJQ/Platform/Platform.h>
 #include <MJQ/RHI/RHI.h>
 
@@ -59,6 +60,21 @@ int main()
     {
         return 9;
     }
+
+    auto debugResult = MJQ::Debug::DebugContext::Create();
+    if (debugResult.HasError())
+    {
+        return 10;
+    }
+    MJQ::Debug::DebugContext debugContext = std::move(debugResult.Value());
+    debugContext.BeginFrame(0.016);
+    debugContext.DrawLine(MJQ::Core::Math::Vec3::Zero(), MJQ::Core::Math::Vec3::UnitX());
+    const auto debugSnapshot = debugContext.ExtractDrawSnapshot();
+    if (debugSnapshot.depthTestedVertexCount != 2U)
+    {
+        return 11;
+    }
+    debugContext.EndFrame();
 
     std::cout << "ConsumerTest OK | Shared=" << (info.isSharedBuild ? "ON" : "OFF") << '\n';
     return 0;

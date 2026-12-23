@@ -90,6 +90,24 @@ set(_mjq_rhi_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/RHI/Src/RhiTypes.cpp"
 )
 
+set(_mjq_debug_headers
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include/MJQ/Debug/Debug.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include/MJQ/Debug/DebugContext.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include/MJQ/Debug/DebugDrawTypes.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include/MJQ/Debug/DebugError.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include/MJQ/Debug/DebugStatsTypes.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include/MJQ/Debug/DebugTypes.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include/MJQ/Debug/ScopedTimer.h"
+)
+
+set(_mjq_debug_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Src/DebugContext.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Src/DebugDraw.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Src/DebugError.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Src/DebugInternal.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Src/DebugStats.cpp"
+)
+
 find_package(Threads REQUIRED)
 
 set(_mjq_generated_include_dir "${PROJECT_BINARY_DIR}/GeneratedInclude")
@@ -181,10 +199,39 @@ if(MJQ_BUILD_SHARED)
             $<$<BOOL:${WIN32}>:$<BUILD_INTERFACE:MJQPlatformOptions>>
     )
 
+    add_library(MJQDebug OBJECT
+        ${_mjq_debug_headers}
+        ${_mjq_debug_sources}
+    )
+    set_target_properties(MJQDebug PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        CXX_EXTENSIONS OFF
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+    )
+    target_compile_definitions(MJQDebug PRIVATE MJQ_ENGINE_EXPORTS)
+    target_compile_features(MJQDebug PUBLIC cxx_std_20)
+    target_include_directories(MJQDebug
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQDebug PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Src"
+    )
+    target_link_libraries(MJQDebug
+        PUBLIC
+            MJQCore
+        PRIVATE
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+    )
+
     add_library(MJQEngine SHARED
         $<TARGET_OBJECTS:glfw>
         $<TARGET_OBJECTS:glad>
         $<TARGET_OBJECTS:MJQRHI>
+        $<TARGET_OBJECTS:MJQDebug>
     )
     set_target_properties(MJQEngine PROPERTIES
         EXPORT_NAME Engine
@@ -199,6 +246,7 @@ if(MJQ_BUILD_SHARED)
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Core/Include>"
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include>"
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/RHI/Include>"
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include>"
             "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
             "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
     )
@@ -207,6 +255,7 @@ if(MJQ_BUILD_SHARED)
             "$<BUILD_INTERFACE:MJQCore>"
             "$<BUILD_INTERFACE:MJQPlatform>"
             "$<BUILD_INTERFACE:MJQRHI>"
+            "$<BUILD_INTERFACE:MJQDebug>"
             "$<BUILD_INTERFACE:MJQBuildOptions>"
             Threads::Threads
             $<$<BOOL:${WIN32}>:user32;gdi32;shell32;opengl32>
@@ -222,6 +271,7 @@ if(MJQ_BUILD_SHARED)
     add_library(MJQ::Core ALIAS MJQCore)
     add_library(MJQ::Platform ALIAS MJQPlatform)
     add_library(MJQ::RHI ALIAS MJQRHI)
+    add_library(MJQ::Debug ALIAS MJQDebug)
     add_library(MJQ::Engine ALIAS MJQEngine)
 else()
     add_library(MJQCore STATIC
@@ -306,6 +356,31 @@ else()
             $<$<BOOL:${WIN32}>:opengl32;gdi32;user32>
     )
 
+    add_library(MJQDebug STATIC
+        ${_mjq_debug_headers}
+        ${_mjq_debug_sources}
+    )
+    set_target_properties(MJQDebug PROPERTIES
+        EXPORT_NAME Debug
+        CXX_EXTENSIONS OFF
+    )
+    target_compile_features(MJQDebug PUBLIC cxx_std_20)
+    target_include_directories(MJQDebug
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQDebug PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Src"
+    )
+    target_link_libraries(MJQDebug
+        PUBLIC
+            MJQCore
+        PRIVATE
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+    )
+
     generate_export_header(MJQCore
         BASE_NAME MJQ_ENGINE
         EXPORT_MACRO_NAME MJQ_ENGINE_API
@@ -317,10 +392,11 @@ else()
     set_target_properties(MJQEngine PROPERTIES
         EXPORT_NAME Engine
     )
-    target_link_libraries(MJQEngine INTERFACE MJQCore MJQPlatform MJQRHI)
+    target_link_libraries(MJQEngine INTERFACE MJQCore MJQPlatform MJQRHI MJQDebug)
 
     add_library(MJQ::Core ALIAS MJQCore)
     add_library(MJQ::Platform ALIAS MJQPlatform)
     add_library(MJQ::RHI ALIAS MJQRHI)
+    add_library(MJQ::Debug ALIAS MJQDebug)
     add_library(MJQ::Engine ALIAS MJQEngine)
 endif()

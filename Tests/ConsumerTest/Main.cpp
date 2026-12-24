@@ -2,6 +2,7 @@
 #include <MJQ/Debug/Debug.h>
 #include <MJQ/Platform/Platform.h>
 #include <MJQ/RHI/RHI.h>
+#include <MJQ/Resource/Resource.h>
 
 #include <cstring>
 #include <iostream>
@@ -75,6 +76,18 @@ int main()
         return 11;
     }
     debugContext.EndFrame();
+
+    auto resourceResult = MJQ::Resource::ResourceManager::Create({.assetRoot = "."});
+    if (resourceResult.HasError())
+    {
+        return 12;
+    }
+    MJQ::Resource::ResourceManager resources = std::move(resourceResult.Value());
+    if (!resources.IsInitialized())
+    {
+        return 13;
+    }
+    resources.Shutdown();
 
     std::cout << "ConsumerTest OK | Shared=" << (info.isSharedBuild ? "ON" : "OFF") << '\n';
     return 0;

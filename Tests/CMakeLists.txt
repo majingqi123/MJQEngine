@@ -102,3 +102,34 @@ target_link_libraries(MJQDebugTests
 )
 
 catch_discover_tests(MJQDebugTests)
+
+add_executable(MJQResourceTests
+    Resource/ResourceLifecycleTests.cpp
+    Resource/ResourcePathAndBlobTests.cpp
+    Resource/ResourceImageTests.cpp
+    Resource/ResourceModelTests.cpp
+)
+
+set_target_properties(MJQResourceTests PROPERTIES
+    CXX_EXTENSIONS OFF
+)
+
+target_include_directories(MJQResourceTests
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Resource"
+)
+
+file(TO_CMAKE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Fixtures" _mjq_resource_fixture_dir)
+target_compile_definitions(MJQResourceTests
+    PRIVATE
+        "MJQ_RESOURCE_TEST_FIXTURE_DIR=\"${_mjq_resource_fixture_dir}\""
+)
+
+target_link_libraries(MJQResourceTests
+    PRIVATE
+        MJQ::Engine
+        Catch2::Catch2WithMain
+        "$<BUILD_INTERFACE:MJQBuildOptions>"
+)
+
+catch_discover_tests(MJQResourceTests)

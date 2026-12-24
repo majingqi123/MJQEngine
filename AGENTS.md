@@ -6,9 +6,9 @@
 
 MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMake，Windows 优先，不含编辑器），同时用于建设一套“人做决策、AI 做调研与执行”的研发体系。详见 `Docs/Project/ProjectOverview.md`。
 
-**当前阶段：阶段 2（运行时核心）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；仓库已具备最小 CMake 工程骨架、Catch2 单元测试、代码检查与 CI 门禁；阶段 2 已完成 Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）与 Layer 2 Debug（`ADR-0008`）模块。
+**当前阶段：阶段 2（运行时核心）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；仓库已具备最小 CMake 工程骨架、Catch2 单元测试、代码检查与 CI 门禁；阶段 2 已完成 Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）与 Layer 2 Resource（`ADR-0009`）模块。
 
-**当前任务：REQ-0010（Resource 模块设计与实现），级别 L（暂定，待启动阶段 1 需求卡）。**（最近完成：REQ-0009 Debug 模块设计与实现，级别 L，已于 2026-12-23 验收通过，`ADR-0008` 与 `Docs/Architecture/Modules/Debug.md` 均已设为 `Approved`，交付记录见 `Work/Deliveries/DebugModule/`。）
+**当前任务：REQ-0011（Scene 模块设计与实现），级别 L（暂定，待启动阶段 1 需求卡）。**（最近完成：REQ-0010 Resource 模块设计与实现，级别 L，已于 2026-12-24 验收通过，`ADR-0009` 与 `Docs/Architecture/Modules/Resource.md` 均已设为 `Approved`，交付记录见 `Work/Deliveries/ResourceModule/`。）
 
 ## 2. 开始任何任务前
 
@@ -78,6 +78,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Architecture/Modules/Debug.md` | 定义 MJQEngine Layer 2 Debug 模块的显式 DebugContext（Impl*）、双深度桶 16 字节 LineList 冻结快照、有界预分配性能统计与结构化 Logger 摘要方案（纯 C++20 零第三方库） | 使用 Debug 模块，或设计依赖性能统计、调试绘制快照或摘要输出的上层 Scene/Renderer/Runtime 模块时 |
 | `Docs/Architecture/Modules/Platform.md` | 定义 MJQEngine Layer 1 Platform 模块的 GLFW 3.5.1 隔离接入、公共头文件布局、GLFW_NO_API Window 与 GWLP_HINSTANCE 句柄、121 项冻结 KeyCode 输入状态机、独立单调时钟及无异常 UTF-8 文件系统 ABI | 使用 Platform 模块或设计依赖 Platform 窗口句柄、输入、时间或文件系统的上层运行时模块时 |
 | `Docs/Architecture/Modules/RHI.md` | 定义 MJQEngine Layer 1 RHI 现代显式抽象（Device、64 位世代句柄、4x8 BindGroup、动态 RenderPass + FBO 缓存、CPU 延迟 CommandList）与 OpenGL 4.3（默认非 DSA）/ 4.5+（可选 DSA + glClipControl）双路径 WGL 后端及 Glad v2.0.8 隔离契约 | 使用 RHI 模块或设计依赖 GPU 资源、管线、渲染通道或交换链的上层运行时模块（Renderer/Runtime）时 |
+| `Docs/Architecture/Modules/Resource.md` | 定义 MJQEngine Layer 2 Resource 模块的公共头文件布局、stb_image/cgltf 隔离接入、路径安全与图片缓存键、glTF 2.0 左手系转换契约、槽位合并事件队列与延迟回收机制 | 使用 Resource 模块，或设计依赖 CPU 资产句柄、模型/图片/着色器加载与失效事件队列的上层 Scene/Renderer/Runtime 模块时 |
 | `Docs/Architecture/SystemArchitecture.md` | 定义 MJQEngine 8 个运行时模块的严格单向 DAG、职责边界、CMake 目标与安装面约定、公共 API/ABI 规则、方式 A 生命周期及线程与管线扩展预留 | 设计或实现任何引擎运行时模块、检查模块依赖方向、编写公共头文件或规划渲染与多线程扩展时 |
 | `Docs/Decisions/ADR-0001-BuildAndDependencyManagement.md` | 确定采用仓库内 ThirdParty 归档（默认源码、经评估允许特定库用官方预编译包）、Ninja Multi-Config、Catch2 v3 及统一 CMake 工程与 SDK 导出规范 | 引入或升级任何第三方库时；修改 CMake 构建、预设、目录结构、编译选项或 SDK 导出逻辑时 |
 | `Docs/Decisions/ADR-0002-CodingStandardsAndChecks.md` | 确定 C++20 编码与命名规范（MJQ::<Module> 零缩进、enum class 防护、.h/.cpp）、E1 异常/RTTI 策略及词法拦截、PyPI 同版 23.1.4 工具链、.clang-tidy 分层规则与 CheckCode.py | 编写或审查 C++ 代码、配置 IDE 格式化/静态分析、修改 .clang-format/.clang-tidy 或升级 LLVM 检查工具时 |
@@ -87,6 +88,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Decisions/ADR-0006-PlatformModule.md` | 确定引入 GLFW 3.5.1（精简源码 OBJECT 归并）、显式 PlatformSystem 与 GLFW_NO_API Window（GWLP_HINSTANCE 句柄）、121 项冻结 KeyCode 帧级 InputState、独立单调 Clock/FrameTimer 及 Win32 长路径无异常 UTF-8 FileSystem ABI | 设计或实现 Platform 模块、升级 GLFW、以及上层模块（RHI/Resource/Runtime/应用层）对接窗口句柄、输入、时间或文件系统时 |
 | `Docs/Decisions/ADR-0007-RHIAndOpenGLBackend.md` | 确定 MJQEngine Layer 1 RHI 现代显式抽象（单 Device 64 位世代句柄、4x8 BindGroup 分组、动态 RenderPass + FBO 缓存、连续字节流延迟 CommandList）与 OpenGL 4.3（默认非 DSA）/ 4.5+（可选 DSA + glClipControl）双路径 WGL 后端及 Glad v2.0.8 离线隔离接入方案 | 设计或实现 RHI 模块、对接 Glad、升级 OpenGL 后端，以及上层 Renderer/Runtime 对接 GPU 资源、管线、渲染通道或交换链时 |
 | `Docs/Decisions/ADR-0008-DebugModule.md` | 确定 MJQEngine Layer 2 Debug 模块的显式 DebugContext（Impl*）、双深度桶 16 字节 LineList 冻结快照、有界预分配性能统计与结构化 Logger 摘要方案（纯 C++20 零第三方库） | 设计或实现 Debug 模块，以及上层 Scene/Renderer/Runtime 对接性能统计、调试绘制快照或摘要输出时 |
+| `Docs/Decisions/ADR-0009-ResourceModule.md` | 确定 MJQEngine Layer 2 Resource 模块的显式 ResourceManager（Impl*）、64 位世代句柄与引用计数缓存、纯 POD 零 STL 不可变视图、槽位合并失效队列、延迟回收及内部可插拔解码器分发层（1.0 接入 stb_image v2.34 与 cgltf v1.15）方案 | 设计或实现 Resource 模块、扩展新图片/模型资产格式，以及上层 Scene/Renderer/Runtime 对接资源句柄与失效事件队列时 |
 | `Docs/Environment/BuildAndRun.md` | 从零配置 MJQEngine 开发环境（VS 2022、Python .venv、IDE 格式化）、使用 CMakePresets 构建与测试、安装与 ConsumerTest 验证及外部调试入口挂载步骤 | 首次搭建开发环境、执行本地配置/编译/测试/安装、配置外部调试项目或排查常见构建问题时 |
 | `Docs/Environment/EnvironmentRequirements.md` | 定义开发、构建、测试和 CI 所需的工具与版本要求 | 配置新的开发机器时；新增或升级开发工具时；环境相关的构建或测试失败时 |
 | `Docs/Project/FeatureCapabilities.md` | 如实记录 MJQEngine 当前已验证的工程基础能力与尚未实现的 1.0 目标业务模块 | 评估当前引擎实际具备哪些功能、核对模块实现进度或避免误判已规划文档为已实现功能时 |

@@ -108,6 +108,25 @@ set(_mjq_debug_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/Debug/Src/DebugStats.cpp"
 )
 
+set(_mjq_resource_headers
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include/MJQ/Resource/Resource.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include/MJQ/Resource/ResourceData.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include/MJQ/Resource/ResourceError.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include/MJQ/Resource/ResourceHandles.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include/MJQ/Resource/ResourceManager.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include/MJQ/Resource/ResourceTypes.h"
+)
+
+set(_mjq_resource_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src/ResourceError.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src/ResourceInternal.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src/ResourceManager.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src/Decoders/ImageDecoder.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src/Decoders/StbImageDecoder.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src/Decoders/ModelDecoder.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src/Decoders/CgltfModelDecoder.cpp"
+)
+
 find_package(Threads REQUIRED)
 
 set(_mjq_generated_include_dir "${PROJECT_BINARY_DIR}/GeneratedInclude")
@@ -227,11 +246,46 @@ if(MJQ_BUILD_SHARED)
             "$<BUILD_INTERFACE:MJQBuildOptions>"
     )
 
+    add_library(MJQResource OBJECT
+        ${_mjq_resource_headers}
+        ${_mjq_resource_sources}
+    )
+    set_target_properties(MJQResource PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        CXX_EXTENSIONS OFF
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+    )
+    target_compile_definitions(MJQResource PRIVATE MJQ_ENGINE_EXPORTS)
+    target_compile_features(MJQResource PUBLIC cxx_std_20)
+    target_include_directories(MJQResource
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQResource PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src/Decoders"
+    )
+    target_include_directories(MJQResource SYSTEM PRIVATE
+        "$<TARGET_PROPERTY:stb_image,INTERFACE_INCLUDE_DIRECTORIES>"
+        "$<TARGET_PROPERTY:cgltf,INTERFACE_INCLUDE_DIRECTORIES>"
+    )
+    target_link_libraries(MJQResource
+        PUBLIC
+            MJQCore
+        PRIVATE
+            MJQPlatform
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+    )
+
     add_library(MJQEngine SHARED
         $<TARGET_OBJECTS:glfw>
         $<TARGET_OBJECTS:glad>
         $<TARGET_OBJECTS:MJQRHI>
         $<TARGET_OBJECTS:MJQDebug>
+        $<TARGET_OBJECTS:MJQResource>
     )
     set_target_properties(MJQEngine PROPERTIES
         EXPORT_NAME Engine
@@ -247,6 +301,7 @@ if(MJQ_BUILD_SHARED)
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Platform/Include>"
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/RHI/Include>"
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include>"
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include>"
             "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
             "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
     )
@@ -256,6 +311,7 @@ if(MJQ_BUILD_SHARED)
             "$<BUILD_INTERFACE:MJQPlatform>"
             "$<BUILD_INTERFACE:MJQRHI>"
             "$<BUILD_INTERFACE:MJQDebug>"
+            "$<BUILD_INTERFACE:MJQResource>"
             "$<BUILD_INTERFACE:MJQBuildOptions>"
             Threads::Threads
             $<$<BOOL:${WIN32}>:user32;gdi32;shell32;opengl32>
@@ -272,6 +328,7 @@ if(MJQ_BUILD_SHARED)
     add_library(MJQ::Platform ALIAS MJQPlatform)
     add_library(MJQ::RHI ALIAS MJQRHI)
     add_library(MJQ::Debug ALIAS MJQDebug)
+    add_library(MJQ::Resource ALIAS MJQResource)
     add_library(MJQ::Engine ALIAS MJQEngine)
 else()
     add_library(MJQCore STATIC
@@ -381,6 +438,37 @@ else()
             "$<BUILD_INTERFACE:MJQBuildOptions>"
     )
 
+    add_library(MJQResource STATIC
+        ${_mjq_resource_headers}
+        ${_mjq_resource_sources}
+    )
+    set_target_properties(MJQResource PROPERTIES
+        EXPORT_NAME Resource
+        CXX_EXTENSIONS OFF
+    )
+    target_compile_features(MJQResource PUBLIC cxx_std_20)
+    target_include_directories(MJQResource
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQResource PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Resource/Src/Decoders"
+    )
+    target_include_directories(MJQResource SYSTEM PRIVATE
+        "$<TARGET_PROPERTY:stb_image,INTERFACE_INCLUDE_DIRECTORIES>"
+        "$<TARGET_PROPERTY:cgltf,INTERFACE_INCLUDE_DIRECTORIES>"
+    )
+    target_link_libraries(MJQResource
+        PUBLIC
+            MJQCore
+        PRIVATE
+            MJQPlatform
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+    )
+
     generate_export_header(MJQCore
         BASE_NAME MJQ_ENGINE
         EXPORT_MACRO_NAME MJQ_ENGINE_API
@@ -392,11 +480,12 @@ else()
     set_target_properties(MJQEngine PROPERTIES
         EXPORT_NAME Engine
     )
-    target_link_libraries(MJQEngine INTERFACE MJQCore MJQPlatform MJQRHI MJQDebug)
+    target_link_libraries(MJQEngine INTERFACE MJQCore MJQPlatform MJQRHI MJQDebug MJQResource)
 
     add_library(MJQ::Core ALIAS MJQCore)
     add_library(MJQ::Platform ALIAS MJQPlatform)
     add_library(MJQ::RHI ALIAS MJQRHI)
     add_library(MJQ::Debug ALIAS MJQDebug)
+    add_library(MJQ::Resource ALIAS MJQResource)
     add_library(MJQ::Engine ALIAS MJQEngine)
 endif()

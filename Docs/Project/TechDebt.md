@@ -5,8 +5,8 @@ ReadWhen: 验收后记录遗留问题、规划重构或阶段 3 打包前复核�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-17
-Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001
+Updated: 2026-12-24
+Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0009
 ---
 
 # MJQEngine 技术债务台账
@@ -24,3 +24,5 @@ Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-
 | 编号 | 登记日期 | 来源 | 所属模块 / 范围 | 问题描述 | 预期处理时机 | 状态 |
 |---|---|---|---|---|---|---|
 | TD-0001 | 2026-12-17 | `ADR-0001` §6 | `CMake/` / `SDK` | 静态 SDK 模式下后续新增私有第三方库时，须复核 `MJQEngineConfig.cmake` 对传递链接依赖的导出合并及 `ThirdPartyNotices` 汇总生成 | 阶段 3（1.0 发布与 SDK 打包） | 待处理 |
+| TD-0002 | 2026-12-24 | `ADR-0009` / `Resource` | `Source/Resource` / `Renderer` | 无 `TANGENT` 的 glTF 网格暂以 `(1, 0, 0, 1)` 占位，后续 `Renderer` 接入法线贴图时需使用 MikkTSpace 或片元导数切线 | 阶段 2（`Renderer` 模块） | 待处理 |
+| TD-0003 | 2026-12-24 | `ADR-0009` / `Resource` | `Source/Resource` | 1.0 `ResourceManager::DrainEvents` 采用 `std::atomic_flag` 自旋锁，未来引入后台异步加载工作线程时需评估升级为 `std::mutex` 或无锁结构 | 阶段 4（多线程与异步资源加载） | 待处理 |

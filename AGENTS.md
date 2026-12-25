@@ -8,7 +8,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 
 **当前阶段：阶段 2（运行时核心）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；仓库已具备最小 CMake 工程骨架、Catch2 单元测试、代码检查与 CI 门禁；阶段 2 已完成 Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）、Layer 2 Resource（`ADR-0009`）与 Layer 3 Scene（`ADR-0010`）模块。
 
-**当前任务：REQ-0012（Renderer 模块设计与实现），级别 L（暂定，待启动阶段 1 需求卡）。**（最近完成：REQ-0011 Scene 模块设计与实现，级别 L，已于 2026-12-25 验收通过，`ADR-0010` 与 `Docs/Architecture/Modules/Scene.md` 均已设为 `Approved`，交付记录见 `Work/Deliveries/SceneModule/`。）
+**当前任务：REQ-0012（Renderer 模块设计与实现），级别 L（关卡 3 已授予 L2；T01–T04、T06 已完成，T05 因第 2 轮审查 R07 覆盖缺口仍为 InProgress，T07 审查未闭环）。第 2 轮独立审查结论为不通过，待按 `Work/Tasks/RendererModule/TaskList.md` 修复 R07 后复审。**（最近完成：REQ-0011 Scene 模块设计与实现，级别 L，已于 2026-12-25 验收通过，`ADR-0010` 与 `Docs/Architecture/Modules/Scene.md` 均已设为 `Approved`，交付记录见 `Work/Deliveries/SceneModule/`。）
 
 ## 2. 开始任何任务前
 
@@ -91,6 +91,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Decisions/ADR-0008-DebugModule.md` | 确定 MJQEngine Layer 2 Debug 模块的显式 DebugContext（Impl*）、双深度桶 16 字节 LineList 冻结快照、有界预分配性能统计与结构化 Logger 摘要方案（纯 C++20 零第三方库） | 设计或实现 Debug 模块，以及上层 Scene/Renderer/Runtime 对接性能统计、调试绘制快照或摘要输出时 |
 | `Docs/Decisions/ADR-0009-ResourceModule.md` | 确定 MJQEngine Layer 2 Resource 模块的显式 ResourceManager（Impl*）、64 位世代句柄与引用计数缓存、纯 POD 零 STL 不可变视图、槽位合并失效队列、延迟回收及内部可插拔解码器分发层（1.0 接入 stb_image v2.34 与 cgltf v1.15）方案 | 设计或实现 Resource 模块、扩展新图片/模型资产格式，以及上层 Scene/Renderer/Runtime 对接资源句柄与失效事件队列时 |
 | `Docs/Decisions/ADR-0010-SceneModule.md` | 确定 MJQEngine Layer 3 Scene 模块的显式 SceneWorld（Impl*）、64 位世代 Entity 句柄、纯数据组件稀疏集唯一存储、双向侵入式深度脏桶、零查表只读帧提取视图及 DecomposeTrs/InstantiateModel 契约（纯 C++20 零第三方库） | 设计或实现 Scene 模块，以及上层 Runtime/应用层对接实体层级、变换、相机/模型/光照组件或只读帧提取视图时 |
+| `Docs/Decisions/ADR-0011-RendererModule.md` | 确定 MJQEngine Layer 3 Renderer 模块的显式 RenderSystem（Impl*）、扁平只读帧快照 RenderSceneView、管线无关 GpuResourceCache、分频 BindGroup 前向 PBR 管线、确定性哨兵偏导切线（闭环 TD-0002）与三类目标色彩空间契约（纯 C++20 + GLSL 430 core 零第三方库） | 设计或实现 Renderer 模块、编写内置 GLSL 着色器，以及上层 Runtime/应用层对接 RenderSceneView、程序化网格、标准材质或渲染目标时 |
 | `Docs/Environment/BuildAndRun.md` | 从零配置 MJQEngine 开发环境（VS 2022、Python .venv、IDE 格式化）、使用 CMakePresets 构建与测试、安装与 ConsumerTest 验证及外部调试入口挂载步骤 | 首次搭建开发环境、执行本地配置/编译/测试/安装、配置外部调试项目或排查常见构建问题时 |
 | `Docs/Environment/EnvironmentRequirements.md` | 定义开发、构建、测试和 CI 所需的工具与版本要求 | 配置新的开发机器时；新增或升级开发工具时；环境相关的构建或测试失败时 |
 | `Docs/Project/FeatureCapabilities.md` | 如实记录 MJQEngine 当前已验证的工程基础能力与尚未实现的 1.0 目标业务模块 | 评估当前引擎实际具备哪些功能、核对模块实现进度或避免误判已规划文档为已实现功能时 |

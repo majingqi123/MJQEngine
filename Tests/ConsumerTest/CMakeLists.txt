@@ -19,3 +19,13 @@ target_link_libraries(MJQConsumerTest
         MJQ::Engine
 )
 
+set(_mjq_consumer_prefix "")
+if(CMAKE_PREFIX_PATH)
+    list(GET CMAKE_PREFIX_PATH 0 _mjq_consumer_prefix)
+endif()
+file(TO_CMAKE_PATH "${_mjq_consumer_prefix}/share/MJQEngine" _mjq_consumer_asset_root)
+target_compile_definitions(MJQConsumerTest
+    PRIVATE
+        "MJQ_CONSUMER_ASSET_ROOT=\"${_mjq_consumer_asset_root}\""
+)
+

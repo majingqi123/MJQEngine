@@ -1,7 +1,9 @@
 #include <MJQ/Core/BuildInfo.h>
+#include <MJQ/Core/Error.h>
 #include <MJQ/Debug/Debug.h>
 #include <MJQ/Platform/Platform.h>
 #include <MJQ/RHI/RHI.h>
+#include <MJQ/Renderer/Renderer.h>
 #include <MJQ/Resource/Resource.h>
 #include <MJQ/Scene/Scene.h>
 
@@ -120,6 +122,47 @@ int main()
     {
         return 19;
     }
+
+#ifndef MJQ_CONSUMER_ASSET_ROOT
+#define MJQ_CONSUMER_ASSET_ROOT "."
+#endif
+
+    auto deviceResult = MJQ::RHI::Device::Create({.openGLVersion = MJQ::RHI::OpenGLVersion::GL43, .headless = true});
+    if (deviceResult.HasError())
+    {
+        const MJQ::Core::ErrorCode code = deviceResult.GetError().code;
+        if (code == MJQ::RHI::ToErrorCode(MJQ::RHI::RhiError::ContextCreationFailed) ||
+            code == MJQ::RHI::ToErrorCode(MJQ::RHI::RhiError::UnsupportedVersion))
+        {
+            std::cout << "ConsumerTest SKIP | OpenGL 4.3 device unavailable\n";
+            return 0;
+        }
+        return 20;
+    }
+    MJQ::RHI::Device device = std::move(deviceResult.Value());
+
+    auto installedResources = MJQ::Resource::ResourceManager::Create({.assetRoot = MJQ_CONSUMER_ASSET_ROOT});
+    if (installedResources.HasError())
+    {
+        return 21;
+    }
+    MJQ::Resource::ResourceManager installedManager = std::move(installedResources.Value());
+
+    MJQ::Renderer::RendererConfig rendererConfig{};
+    rendererConfig.device = &device;
+    rendererConfig.resourceManager = &installedManager;
+    auto rendererResult = MJQ::Renderer::RenderSystem::Create(rendererConfig);
+    if (rendererResult.HasError())
+    {
+        return 22;
+    }
+    MJQ::Renderer::RenderSystem renderer = std::move(rendererResult.Value());
+    if (!renderer.IsInitialized())
+    {
+        return 23;
+    }
+    renderer.Shutdown();
+    installedManager.Shutdown();
 
     std::cout << "ConsumerTest OK | Shared=" << (info.isSharedBuild ? "ON" : "OFF") << '\n';
     return 0;

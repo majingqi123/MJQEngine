@@ -168,3 +168,33 @@ target_link_libraries(MJQSceneTests
 )
 
 catch_discover_tests(MJQSceneTests)
+
+add_executable(MJQRendererTests
+    Renderer/RendererCpuTests.cpp
+    Renderer/RendererGpuTests.cpp
+)
+
+set_target_properties(MJQRendererTests PROPERTIES
+    CXX_EXTENSIONS OFF
+)
+
+target_include_directories(MJQRendererTests
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Renderer"
+)
+
+file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}" _mjq_renderer_repo_root)
+target_compile_definitions(MJQRendererTests
+    PRIVATE
+        "MJQ_RENDERER_TEST_REPO_ROOT=\"${_mjq_renderer_repo_root}\""
+)
+
+target_link_libraries(MJQRendererTests
+    PRIVATE
+        MJQ::Engine
+        Catch2::Catch2WithMain
+        "$<BUILD_INTERFACE:MJQBuildOptions>"
+        $<$<BOOL:${WIN32}>:$<BUILD_INTERFACE:MJQPlatformOptions>>
+)
+
+catch_discover_tests(MJQRendererTests)

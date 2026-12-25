@@ -3,6 +3,7 @@
 #include <MJQ/Platform/Platform.h>
 #include <MJQ/RHI/RHI.h>
 #include <MJQ/Resource/Resource.h>
+#include <MJQ/Scene/Scene.h>
 
 #include <cstring>
 #include <iostream>
@@ -88,6 +89,37 @@ int main()
         return 13;
     }
     resources.Shutdown();
+
+    auto sceneResult = MJQ::Scene::SceneWorld::Create();
+    if (sceneResult.HasError())
+    {
+        return 14;
+    }
+    MJQ::Scene::SceneWorld scene = std::move(sceneResult.Value());
+    auto rootEntity = scene.CreateEntity("Root");
+    if (rootEntity.HasError())
+    {
+        return 15;
+    }
+    auto childEntity = scene.CreateEntity("Child", rootEntity.Value());
+    if (childEntity.HasError())
+    {
+        return 16;
+    }
+    if (scene.SetLocalPosition(rootEntity.Value(), MJQ::Core::Math::Vec3{1.0F, 0.0F, 0.0F}).HasError())
+    {
+        return 17;
+    }
+    if (scene.AddCamera(childEntity.Value(), MJQ::Scene::CameraComponent{}).HasError())
+    {
+        return 18;
+    }
+    scene.UpdateTransforms();
+    const auto cameras = scene.GetCameras();
+    if (cameras.count != 1U || cameras.data[0].worldPosition.x != 1.0F)
+    {
+        return 19;
+    }
 
     std::cout << "ConsumerTest OK | Shared=" << (info.isSharedBuild ? "ON" : "OFF") << '\n';
     return 0;

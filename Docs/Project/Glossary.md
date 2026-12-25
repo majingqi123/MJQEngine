@@ -5,8 +5,8 @@ ReadWhen: 撰写或阅读项目文档、确认专有名词统一叫法或新增�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-24
-Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009
+Updated: 2026-12-25
+Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010
 ---
 
 # MJQEngine 术语表
@@ -45,3 +45,6 @@ Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../A
 | **`ResourceManager`** | `Resource` 模块的显式 CPU 资产管理器（仅含 `Impl*`），提供路径安全校验、缓存去重、引用计数、`retireList` 延迟回收与槽位合并事件队列 | `ADR-0009`、[Resource.md](../Architecture/Modules/Resource.md) |
 | **`ResourceHandle`** | `Resource` 的类型标签 POD 句柄（含 `ResourceKind` 与 64 位世代原始值），用于事件载荷与跨模块资产引用 | `ADR-0004`、`ADR-0009`、[Resource.md](../Architecture/Modules/Resource.md) |
 | **`ResourceEvent`** | `Resource` 槽位合并队列输出的 POD 失效/更新事件（`Loaded`/`Reloaded`/`Unloaded`），仅由 `Renderer` 在渲染线程帧初通过 `DrainEvents` 消费 | `ADR-0004`、`ADR-0009`、[Resource.md](../Architecture/Modules/Resource.md) |
+| **`SceneWorld`** | `Scene` 模块的显式场景宿主（仅含 `Impl*`），以稀疏集唯一存储纯数据组件并用双向侵入式深度脏桶维护变换层级 | `ADR-0010`、[Scene.md](../Architecture/Modules/Scene.md) |
+| **`Entity`** | `Scene` 模块的 64 位世代强类型实体句柄（`Core::Handle<EntityTag, std::uint64_t>`），支持级联销毁与世代上限槽位退役 | `ADR-0010`、[Scene.md](../Architecture/Modules/Scene.md) |
+| **`InstantiateModel`** | `SceneWorld` 将 `Resource::ModelView` 拓扑节点树原子展开为父子实体层级（兼顾单根/多根与单节点 `ModelComponent`）的辅助接口 | `ADR-0010`、[Scene.md](../Architecture/Modules/Scene.md) |

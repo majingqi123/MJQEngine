@@ -133,3 +133,38 @@ target_link_libraries(MJQResourceTests
 )
 
 catch_discover_tests(MJQResourceTests)
+
+add_executable(MJQSceneTests
+    Scene/SceneLifecycleAndConfigTests.cpp
+    Scene/SceneEntityTests.cpp
+    Scene/SceneHierarchyTests.cpp
+    Scene/SceneComponentTests.cpp
+    Scene/SceneMathAndInstantiateTests.cpp
+    Scene/SceneDebugDrawTests.cpp
+)
+
+set_target_properties(MJQSceneTests PROPERTIES
+    CXX_EXTENSIONS OFF
+)
+
+target_include_directories(MJQSceneTests
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Scene"
+        "${PROJECT_SOURCE_DIR}/Source/Scene/Src"
+)
+
+if(MJQ_BUILD_SHARED)
+    target_sources(MJQSceneTests
+        PRIVATE
+            "${PROJECT_SOURCE_DIR}/Source/Scene/Src/SceneMath.cpp"
+    )
+endif()
+
+target_link_libraries(MJQSceneTests
+    PRIVATE
+        MJQ::Engine
+        Catch2::Catch2WithMain
+        "$<BUILD_INTERFACE:MJQBuildOptions>"
+)
+
+catch_discover_tests(MJQSceneTests)

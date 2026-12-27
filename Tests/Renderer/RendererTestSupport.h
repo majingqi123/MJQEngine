@@ -359,15 +359,18 @@ struct OffscreenTarget
     MJQ::RHI::TextureHandle color{};
     MJQ::RHI::TextureHandle depth{};
     MJQ::RHI::Format colorFormat = MJQ::RHI::Format::RGBA8Unorm;
+    MJQ::RHI::Format depthFormat = MJQ::RHI::Format::Depth24PlusStencil8;
     std::uint32_t width = kTargetSize;
     std::uint32_t height = kTargetSize;
 };
 
-[[nodiscard]] inline OffscreenTarget CreateTarget(MJQ::RHI::Device& device, MJQ::RHI::Format colorFormat)
+[[nodiscard]] inline OffscreenTarget CreateTarget(MJQ::RHI::Device& device, MJQ::RHI::Format colorFormat,
+                                                  MJQ::RHI::Format depthFormat = MJQ::RHI::Format::Depth24PlusStencil8)
 {
     using MJQ::Core::operator|;
     OffscreenTarget target{};
     target.colorFormat = colorFormat;
+    target.depthFormat = depthFormat;
     MJQ::RHI::TextureDesc colorDesc{};
     colorDesc.width = target.width;
     colorDesc.height = target.height;
@@ -378,20 +381,26 @@ struct OffscreenTarget
     REQUIRE(color.HasValue());
     target.color = color.Value();
 
-    MJQ::RHI::TextureDesc depthDesc{};
-    depthDesc.width = target.width;
-    depthDesc.height = target.height;
-    depthDesc.format = MJQ::RHI::Format::Depth24PlusStencil8;
-    depthDesc.usage = MJQ::RHI::TextureUsage::RenderAttachment;
-    auto depth = device.CreateTexture(depthDesc);
-    REQUIRE(depth.HasValue());
-    target.depth = depth.Value();
+    if (depthFormat != MJQ::RHI::Format::Undefined)
+    {
+        MJQ::RHI::TextureDesc depthDesc{};
+        depthDesc.width = target.width;
+        depthDesc.height = target.height;
+        depthDesc.format = depthFormat;
+        depthDesc.usage = MJQ::RHI::TextureUsage::RenderAttachment;
+        auto depth = device.CreateTexture(depthDesc);
+        REQUIRE(depth.HasValue());
+        target.depth = depth.Value();
+    }
     return target;
 }
 
 inline void DestroyTarget(MJQ::RHI::Device& device, OffscreenTarget& target)
 {
-    device.DestroyTexture(target.depth);
+    if (target.depth.IsValid())
+    {
+        device.DestroyTexture(target.depth);
+    }
     device.DestroyTexture(target.color);
     target = OffscreenTarget{};
 }
@@ -404,7 +413,7 @@ inline void DestroyTarget(MJQ::RHI::Device& device, OffscreenTarget& target)
     desc.width = target.width;
     desc.height = target.height;
     desc.colorFormat = target.colorFormat;
-    desc.depthStencilFormat = MJQ::RHI::Format::Depth24PlusStencil8;
+    desc.depthStencilFormat = target.depthFormat;
     return desc;
 }
 
@@ -492,12 +501,154 @@ inline void FillQuad(MJQ::Resource::ModelVertex* vertices, std::uint32_t* indice
     indices[5] = 2U;
 }
 
+inline void WriteCubeFace(MJQ::Resource::ModelVertex* vertices, std::uint32_t* indices, std::uint32_t face,
+                          const MJQ::Core::Math::Vec3& a, const MJQ::Core::Math::Vec3& b,
+                          const MJQ::Core::Math::Vec3& c, const MJQ::Core::Math::Vec3& d,
+                          const MJQ::Core::Math::Vec3& normal, const MJQ::Core::Math::Vec4& tangent)
+{
+    const std::uint32_t base = face * 4U;
+    vertices[base + 0U] = {a, normal, tangent, MJQ::Core::Math::Vec2{0.0F, 1.0F}};
+    vertices[base + 1U] = {b, normal, tangent, MJQ::Core::Math::Vec2{1.0F, 1.0F}};
+    vertices[base + 2U] = {c, normal, tangent, MJQ::Core::Math::Vec2{1.0F, 0.0F}};
+    vertices[base + 3U] = {d, normal, tangent, MJQ::Core::Math::Vec2{0.0F, 0.0F}};
+    const std::uint32_t indexBase = face * 6U;
+    indices[indexBase + 0U] = base + 0U;
+    indices[indexBase + 1U] = base + 3U;
+    indices[indexBase + 2U] = base + 1U;
+    indices[indexBase + 3U] = base + 1U;
+    indices[indexBase + 4U] = base + 3U;
+    indices[indexBase + 5U] = base + 2U;
+}
+
+inline void FillCube(MJQ::Resource::ModelVertex* vertices, std::uint32_t* indices, const MJQ::Core::Math::Vec3& center,
+                     float halfExtent, bool authoredTangents)
+{
+    const MJQ::Core::Math::Vec4 sentinel{1.0F, 0.0F, 0.0F, 1.0F};
+    const auto tangentOrSentinel = [authoredTangents, sentinel](float x, float y, float z, float w)
+    { return authoredTangents ? MJQ::Core::Math::Vec4{x, y, z, w} : sentinel; };
+    const float x0 = center.x - halfExtent;
+    const float x1 = center.x + halfExtent;
+    const float y0 = center.y - halfExtent;
+    const float y1 = center.y + halfExtent;
+    const float z0 = center.z - halfExtent;
+    const float z1 = center.z + halfExtent;
+    WriteCubeFace(vertices, indices, 0U, {x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0}, {0.0F, 0.0F, -1.0F},
+                  tangentOrSentinel(1.0F, 0.0F, 0.0F, 1.0F));
+    WriteCubeFace(vertices, indices, 1U, {x1, y0, z1}, {x0, y0, z1}, {x0, y1, z1}, {x1, y1, z1}, {0.0F, 0.0F, 1.0F},
+                  tangentOrSentinel(-1.0F, 0.0F, 0.0F, 1.0F));
+    WriteCubeFace(vertices, indices, 2U, {x1, y0, z0}, {x1, y0, z1}, {x1, y1, z1}, {x1, y1, z0}, {1.0F, 0.0F, 0.0F},
+                  tangentOrSentinel(0.0F, 0.0F, 1.0F, 1.0F));
+    WriteCubeFace(vertices, indices, 3U, {x0, y0, z1}, {x0, y0, z0}, {x0, y1, z0}, {x0, y1, z1}, {-1.0F, 0.0F, 0.0F},
+                  tangentOrSentinel(0.0F, 0.0F, -1.0F, 1.0F));
+    WriteCubeFace(vertices, indices, 4U, {x0, y1, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y1, z1}, {0.0F, 1.0F, 0.0F},
+                  tangentOrSentinel(1.0F, 0.0F, 0.0F, 1.0F));
+    WriteCubeFace(vertices, indices, 5U, {x0, y0, z1}, {x1, y0, z1}, {x1, y0, z0}, {x0, y0, z0}, {0.0F, -1.0F, 0.0F},
+                  tangentOrSentinel(1.0F, 0.0F, 0.0F, 1.0F));
+}
+
 [[nodiscard]] inline std::vector<std::byte> ReadbackRgba8(MJQ::RHI::Device& device, MJQ::RHI::TextureHandle texture,
                                                           std::uint32_t width, std::uint32_t height)
 {
     std::vector<std::byte> bytes(static_cast<std::size_t>(width) * height * 4U);
     REQUIRE(device.ReadbackTexture(texture, 0U, 0U, bytes).HasValue());
     return bytes;
+}
+
+struct PixelCoord
+{
+    std::uint32_t x = 0U;
+    std::uint32_t y = 0U;
+    bool found = false;
+};
+
+[[nodiscard]] inline std::uint8_t PixelChannel(const std::vector<std::byte>& pixels, std::uint32_t width,
+                                               std::uint32_t x, std::uint32_t y, std::uint32_t channel)
+{
+    const std::size_t offset = (static_cast<std::size_t>(y) * width + x) * 4U + channel;
+    REQUIRE(offset < pixels.size());
+    return static_cast<std::uint8_t>(pixels[offset]);
+}
+
+[[nodiscard]] inline int PixelLuma(const std::vector<std::byte>& pixels, std::uint32_t width, std::uint32_t x,
+                                   std::uint32_t y)
+{
+    return static_cast<int>(PixelChannel(pixels, width, x, y, 0U)) +
+           static_cast<int>(PixelChannel(pixels, width, x, y, 1U)) +
+           static_cast<int>(PixelChannel(pixels, width, x, y, 2U));
+}
+
+inline void ConvertBgraToRgba(std::vector<std::byte>& pixels)
+{
+    for (std::size_t i = 0U; i + 3U < pixels.size(); i += 4U)
+    {
+        const std::byte blue = pixels[i];
+        pixels[i] = pixels[i + 2U];
+        pixels[i + 2U] = blue;
+    }
+}
+
+inline void RequireBuffersNear(const std::vector<std::byte>& left, const std::vector<std::byte>& right,
+                               int tolerance = 1)
+{
+    REQUIRE(left.size() == right.size());
+    for (std::size_t i = 0U; i < left.size(); ++i)
+    {
+        const int delta = static_cast<int>(static_cast<std::uint8_t>(left[i])) -
+                          static_cast<int>(static_cast<std::uint8_t>(right[i]));
+        REQUIRE(delta <= tolerance);
+        REQUIRE(delta >= -tolerance);
+    }
+}
+
+[[nodiscard]] inline bool PixelNear(const std::vector<std::byte>& pixels, std::uint32_t width, std::uint32_t x,
+                                    std::uint32_t y, std::uint8_t r, std::uint8_t g, std::uint8_t b,
+                                    std::uint8_t tolerance)
+{
+    const std::size_t offset = (static_cast<std::size_t>(y) * width + x) * 4U;
+    if (offset + 2U >= pixels.size())
+    {
+        return false;
+    }
+    const auto pr = static_cast<std::uint8_t>(pixels[offset]);
+    const auto pg = static_cast<std::uint8_t>(pixels[offset + 1U]);
+    const auto pb = static_cast<std::uint8_t>(pixels[offset + 2U]);
+    const auto within = [tolerance](std::uint8_t actual, std::uint8_t expected)
+    { return actual + tolerance >= expected && actual <= expected + tolerance; };
+    return within(pr, r) && within(pg, g) && within(pb, b);
+}
+
+[[nodiscard]] inline PixelCoord FindPixelNear(const std::vector<std::byte>& pixels, std::uint32_t width,
+                                              std::uint32_t height, std::uint32_t x0, std::uint32_t y0,
+                                              std::uint32_t x1, std::uint32_t y1, std::uint8_t r, std::uint8_t g,
+                                              std::uint8_t b, std::uint8_t tolerance)
+{
+    PixelCoord best{};
+    std::uint32_t bestDistance = 0xFFFFFFFFU;
+    const std::uint32_t centerX = (x0 + x1) / 2U;
+    const std::uint32_t centerY = (y0 + y1) / 2U;
+    const std::uint32_t maxX = x1 < width ? x1 : (width == 0U ? 0U : width - 1U);
+    const std::uint32_t maxY = y1 < height ? y1 : (height == 0U ? 0U : height - 1U);
+    for (std::uint32_t y = y0; y <= maxY; ++y)
+    {
+        for (std::uint32_t x = x0; x <= maxX; ++x)
+        {
+            if (!PixelNear(pixels, width, x, y, r, g, b, tolerance))
+            {
+                continue;
+            }
+            const std::uint32_t dx = x > centerX ? x - centerX : centerX - x;
+            const std::uint32_t dy = y > centerY ? y - centerY : centerY - y;
+            const std::uint32_t distance = dx + dy;
+            if (!best.found || distance < bestDistance)
+            {
+                best.x = x;
+                best.y = y;
+                best.found = true;
+                bestDistance = distance;
+            }
+        }
+    }
+    return best;
 }
 
 inline void RequirePixelNear(const std::vector<std::byte>& pixels, std::uint32_t width, std::uint32_t x,

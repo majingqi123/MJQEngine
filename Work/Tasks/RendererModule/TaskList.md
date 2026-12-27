@@ -2,10 +2,10 @@
 Title: Renderer 模块 任务列表
 Summary: REQ-0012 Renderer 模块的任务拆分、依赖、允许修改文件范围与当前进度
 ReadWhen: 实施 Renderer 模块时；中断后恢复工作时
-Status: Draft
+Status: Completed
 Owner: MJQ
 Created: 2026-12-25
-Updated: 2026-12-25
+Updated: 2026-12-27
 Related: REQ-0012, PROP-0012, ADR-0011
 ---
 
@@ -21,9 +21,9 @@ Related: REQ-0012, PROP-0012, ADR-0011
 | T02 | 内置 GLSL `#version 430 core` 着色器集（6 文件） | T01 | Done |
 | T03 | `GpuResourceCache`、网格/材质世代池与 `DrainEvents` 同步 | T01, T02 | Done |
 | T04 | `ForwardPipeline` 4 阶段录制与 `RenderSystem::RenderFrame` | T03 | Done |
-| T05 | 纯 CPU 单测与 `GL43`/`GL45` 离屏像素读回单测 | T04 | InProgress |
+| T05 | 纯 CPU 单测与 `GL43`/`GL45` 离屏像素读回单测 | T04 | Done |
 | T06 | `ConsumerTest` 安装树验证与全量静动态门禁 | T05 | Done |
-| T07 | 独立代码审查闭环、模块文档与交付归档 | T06 | InProgress |
+| T07 | 独立代码审查闭环、模块文档与交付归档 | T06 | Done |
 
 ## 任务详情
 
@@ -65,7 +65,7 @@ Related: REQ-0012, PROP-0012, ADR-0011
 - **输出**：`Tests/Renderer/RendererCpuTests.cpp`、`Tests/Renderer/RendererGpuTests.cpp`、`Tests/CMakeLists.txt` 更新
 - **允许修改的文件**：`Tests/Renderer/**`、`Tests/CMakeLists.txt`（及修复单测暴露缺陷时的 `Source/Renderer/**`、`Shaders/**`）
 - **验收标准**：覆盖 `TestPlan.md` 全部 CPU 与 `GL43`/`GL45` 离屏像素读回用例并 100% 通过。
-- **备注**：用例已编写。第 2 轮独立审查认定 `TestPlan.md` 覆盖仍有必须修改缺口（R07），待补齐强断言后再标 `Done`。
+- **备注**：用例已编写。第 2 轮独立审查认定 `TestPlan.md` 覆盖仍有必须修改缺口（R07），待补齐强断言后再标 `Done`。2026-12-27 已按 R07 ①–⑥ 与建议项 R15/R16 补测试和公共注释；静态 `windows-msvc` Debug 下 `MJQRendererTests` 13 用例通过。第 3 轮独立审查仍认定 R07 ① 未用定向受光偏移锁住，且 `UnloadImage` 后未断言 Skybox 回退。同日负责人授权在第 3 轮不通过后继续整改。实现会话已改为固定采样点上的定向受光断言，覆盖真实 `TANGENT` 网格与绕 Y 轴 45° 无 `TANGENT` 立方体的正/负几何缩放、负缩放相机和 `doubleSided` 正背面；`UnloadImage` 后同时断言 2D 白色回退与 Skybox 回退。第 4 轮独立审查书面结论为 `修改后通过`，未列出必须修改项。负责人已于 2026-12-27 确认接受审查结论，T05 标为 `Done`。
 
 ### T06 `ConsumerTest` 安装树验证与全量静动态门禁
 
@@ -87,3 +87,9 @@ Related: REQ-0012, PROP-0012, ADR-0011
   - 第 2 轮独立审查结论：`不通过`。R01–R06 已确认修复；R08–R12 已采纳。R07 仅为部分修复，仍为必须修改。审查者复跑静态 Debug：构建成功；`MJQRendererTests` 33844 assertions / 13 cases；`ctest --preset test-debug` 102/102；静态 Debug `ConsumerTest OK | Shared=OFF`；`CheckCode.py --all --build-dir out/b/windows-msvc --config Debug --jobs 2`、`CheckDocs.py`、`GenerateDocIndex.py --check` 通过。其余五构型与动态 `ConsumerTest` 未执行，不得记为通过。
   - R07 待补齐的 TestPlan 缺口：① 法线贴图在 45° 旋转、负几何缩放、负缩放相机、`doubleSided` 背面须用受光偏移强断言，且 TestPlan 要求绕 Y 轴 45° 的无 `TANGENT` 多面体；② 上下双色 Cubemap 须覆盖 `±X/±Y/±Z` 六朝向正立；③ `ColorSpaceEquivalence` 须覆盖 PBR、Skybox、不透明 DebugLine 与 `BGRA8Unorm`；④ 断言 `skyboxExposure` 生效；⑤ 同一帧前景几何不被天空盒遮挡；⑥ 5 种合法 `colorFormat` 接受与深度格式失配拒绝。建议修改 R15（`skippedDrawItemCount` 公共注释）、R16（金属度/粗糙度与合批统计断言）。仅供参考 R13（`AGENTS.md` 进度文案）、R14（其他构型 `RHI.SwapChainAndVsync`）、R17（占位纹理字节估算）。
   - 下一步：实现会话按 R07 补测试与必要实现后复测，再由负责人新开独立会话做第 3 轮复审。实现会话不自审。`Docs/Architecture/Modules/Renderer.md` 与 `Work/Deliveries/RendererModule/` 待审查闭环后再写。`FeatureCapabilities.md` 仍记 Renderer 未实现；`TD-0002` 仍为待处理。验收未通过前不更新 `Docs/` 台账。
+  - 2026-12-27 第 2 轮整改（实现会话，不自审）：已补 R07 ① 法线贴图受光偏移强断言与绕 Y 轴 45° 无 `TANGENT` 立方体；② 上下双色 Cubemap `±X/±Y/±Z` 六朝向正立；③ `ColorSpaceEquivalence` 覆盖 PBR、Skybox、不透明 DebugLine 与 `BGRA8Unorm`；④ `skyboxExposure`；⑤ 前景不被天空盒遮挡；⑥ 5 种合法 `colorFormat` 接受与深度格式失配拒绝。已采纳 R15、R16。`DebugLinesDualBucket` 改为在中心邻域定位 1 像素 overlay 线后再断言穿透/遮挡，避免本机 GPU 把水平线光栅化到相邻行。实现者实跑静态 Debug：`MJQRendererTests` 227267 assertions / 13 cases 通过；`ctest --preset test-debug` 为 101/102，失败项是既有 `RHI.RenderPassAndReadback` 在 8×8 目标中心采样 `LineList` 水平线，与本任务 Diff 无关，独立复跑仍失败；静态 Debug `ConsumerTest OK | Shared=OFF`；`CheckCode.py --all`、`CheckDocs.py`、`GenerateDocIndex.py --check` 通过。其余五构型与动态 `ConsumerTest` 未执行。T05/T07 仍为 `InProgress`，待负责人新开独立会话做第 3 轮复审。
+  - 第 3 轮独立审查结论：`不通过`。R07 ②–⑥ 已确认修复；R07 ① 仍为必须修改（最亮像素 + 双向亮度差，且 45° 无 `TANGENT` 多面体与真实 `TANGENT` 网格未在负缩放、镜像相机、背面下做定向受光断言）；`UnloadImage` 后未断言 Skybox 回退。建议修改 R18（`ColorSpaceEquivalence` 先证明 DebugLine 可见）。仅供参考 R19（既有 `RHI.RenderPassAndReadback`）。审查者复跑静态 Debug：`MJQRendererTests` 227267 assertions / 13 cases；`ctest --preset test-debug` 101/102；静态 Debug `ConsumerTest OK | Shared=OFF`；`CheckCode.py --all`、`CheckDocs.py`、`GenerateDocIndex.py --check` 通过。其余五构型与动态 `ConsumerTest` 未执行。
+  - 2026-12-27 第 3 轮整改（实现会话，不自审；负责人授权在第 3 轮不通过后继续修改）：`PbrLightsAndTbnMatrix` 改为固定采样点，用 ± 方向光下平坦/倾斜法线的定向亮度差做强断言；真实 `TANGENT` 平面与绕 Y 轴 45° 无 `TANGENT` 立方体均覆盖正/负几何缩放、负缩放相机和 `doubleSided` 正背面。负几何缩放后定向符号按 UV 镜像翻转。立方体背面用反绕序且法线内翻的网格，迫使 `doubleSided` 走背面 TBN 翻转。`FillCube` 修正 `+X`/`-X` 面绕序，使单面剔除与正面一致。`UnloadImage` 后断言 2D 回退白色、Skybox 中心 RGB 均 `<= 8`（实现侧 `EnsureCubemap` 失败时跳过天空盒，清屏保持黑色）。已采纳 R18。实现者实跑静态 Debug：`MJQRendererTests` 166459 assertions / 13 cases 通过；`ctest --preset test-debug` 仍为 101/102，失败项仍是既有 `RHI.RenderPassAndReadback`；静态 Debug `ConsumerTest OK | Shared=OFF`；`CheckCode.py --all`、`CheckDocs.py`、`GenerateDocIndex.py --check` 通过。其余五构型与动态 `ConsumerTest` 未执行。T05/T07 仍为 `InProgress`，待负责人新开独立会话复审。
+  - 第 4 轮独立审查书面结论：`修改后通过`。审查模型为独立会话（Antigravity / Gemini）。R07 ①、`UnloadImage` 后 Skybox 回退与 R18 均记为已修复；本轮未发现新问题。审查者复跑静态 Debug：`MJQRendererTests` 166459 assertions / 13 cases；`ctest --preset test-debug` 101/102，失败项仍是既有 `RHI.RenderPassAndReadback`；静态 Debug `ConsumerTest OK | Shared=OFF`；`CheckCode.py --all`、`CheckDocs.py`、`GenerateDocIndex.py --check` 通过。其余五构型与动态 `ConsumerTest` 未执行，不得记为通过。审查结果曾被误写入第 1–3 轮章节，实现会话已删除重复副本并保留第 4 轮原文，未改审查结论。
+  - 2026-12-27 负责人确认接受第 4 轮审查结论：T05 标为 `Done`；已删除临时中转文件 `.CodeReview-RendererModule.md`；已生成 `Docs/Architecture/Modules/Renderer.md` 与 `Work/Deliveries/RendererModule/{DevelopmentReport.md, AutomatedTestReport.md, ManualTestGuide.md}`。
+  - 2026-12-27 负责人批准关卡 4 验收并授予 L3 提交推送权限：`Renderer.md` 转为 `Approved`，`DevelopmentReport.md` 转为 `Accepted`，已更新 `FeatureCapabilities.md`、`Glossary.md`、`TechDebt.md`（`TD-0002` 已解决，新增 `TD-0004`）与 `AGENTS.md`，T07 标为 `Done`，TaskList 设为 `Completed`。

@@ -127,6 +127,33 @@ TEST_CASE("ViewValidationAndSorting covers view matrix, targets, and mesh handle
     view.target.colorFormat = MJQ::RHI::Format::R8Unorm;
     MjqRendererTest::RequireError(renderer.RenderFrame(view).GetError(),
                                   MJQ::Renderer::RendererError::InvalidRenderTarget);
+    const MJQ::RHI::Format legalColorFormats[5] = {MJQ::RHI::Format::RGBA8Srgb, MJQ::RHI::Format::RGBA8Unorm,
+                                                   MJQ::RHI::Format::BGRA8Unorm, MJQ::RHI::Format::RGBA16Float,
+                                                   MJQ::RHI::Format::RGBA32Float};
+    for (MJQ::RHI::Format format : legalColorFormats)
+    {
+        auto legalTarget = MjqRendererTest::CreateTarget(device, format);
+        view.target = MjqRendererTest::MakeTargetDesc(legalTarget);
+        REQUIRE(renderer.RenderFrame(view).HasValue());
+        MjqRendererTest::DestroyTarget(device, legalTarget);
+    }
+    view.target = MjqRendererTest::MakeTargetDesc(target);
+    view.target.depthStencilFormat = MJQ::RHI::Format::Undefined;
+    MjqRendererTest::RequireError(renderer.RenderFrame(view).GetError(),
+                                  MJQ::Renderer::RendererError::InvalidRenderTarget);
+    view.target = MjqRendererTest::MakeTargetDesc(target);
+    view.target.depthStencilTexture = {};
+    MjqRendererTest::RequireError(renderer.RenderFrame(view).GetError(),
+                                  MJQ::Renderer::RendererError::InvalidRenderTarget);
+    view.target = MjqRendererTest::MakeTargetDesc(target);
+    view.target.depthStencilFormat = MJQ::RHI::Format::R8Unorm;
+    MjqRendererTest::RequireError(renderer.RenderFrame(view).GetError(),
+                                  MJQ::Renderer::RendererError::InvalidRenderTarget);
+    auto noDepthTarget =
+        MjqRendererTest::CreateTarget(device, MJQ::RHI::Format::RGBA8Unorm, MJQ::RHI::Format::Undefined);
+    view.target = MjqRendererTest::MakeTargetDesc(noDepthTarget);
+    REQUIRE(renderer.RenderFrame(view).HasValue());
+    MjqRendererTest::DestroyTarget(device, noDepthTarget);
     view.target = MjqRendererTest::MakeTargetDesc(target);
     view.target.swapChain = MJQ::RHI::SwapChainHandle::Pack(1U, 1U);
     MjqRendererTest::RequireError(renderer.RenderFrame(view).GetError(),
@@ -328,6 +355,30 @@ TEST_CASE("StableFrameAllocation does not grow after warmup", "[Renderer][CPU]")
     REQUIRE(allocator.LiveAllocations() == liveAfterWarmup);
     REQUIRE(allocator.AllocateCalls() == callsAfterWarmup);
     REQUIRE(renderer.GetStats().estimatedGpuTextureBytes > 0U);
+
+    MJQ::Renderer::RenderDrawItem batched[4]{};
+    for (auto& draw : batched)
+    {
+        draw.mesh = mesh.Value();
+        draw.materialOverride = material.Value();
+    }
+    view.drawItems = batched;
+    view.drawItemCount = 4U;
+    REQUIRE(renderer.RenderFrame(view).HasValue());
+    REQUIRE(renderer.GetStats().drawCallCount == 4U);
+    REQUIRE(renderer.GetStats().pipelineSwitchCount == 1U);
+    REQUIRE(renderer.GetStats().materialBindCount == 1U);
+
+    MJQ::Renderer::MaterialDesc otherDesc{};
+    otherDesc.baseColorFactor = MJQ::Core::Math::Vec4{0.2F, 0.4F, 0.6F, 1.0F};
+    auto otherMaterial = renderer.CreateMaterial(otherDesc);
+    REQUIRE(otherMaterial.HasValue());
+    batched[1].materialOverride = otherMaterial.Value();
+    batched[3].materialOverride = otherMaterial.Value();
+    REQUIRE(renderer.RenderFrame(view).HasValue());
+    REQUIRE(renderer.GetStats().drawCallCount == 4U);
+    REQUIRE(renderer.GetStats().pipelineSwitchCount == 1U);
+    REQUIRE(renderer.GetStats().materialBindCount == 2U);
 
     MjqRendererTest::DestroyTarget(device, target);
 }

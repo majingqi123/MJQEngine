@@ -44,6 +44,58 @@ MJQ::Renderer::MeshHandle CreateQuadMesh(MJQ::Renderer::RenderSystem& renderer, 
     return mesh.Value();
 }
 
+struct MeshCube
+{
+    MJQ::Resource::ModelVertex vertices[24]{};
+    std::uint32_t indices[36]{};
+};
+
+MeshCube MakeCube(const MJQ::Core::Math::Vec3& center, float halfExtent, bool authoredTangents,
+                  bool inwardBackFaces = false)
+{
+    MeshCube cube{};
+    MjqRendererTest::FillCube(cube.vertices, cube.indices, center, halfExtent, authoredTangents);
+    if (inwardBackFaces)
+    {
+        for (std::uint32_t i = 0U; i < 36U; i += 3U)
+        {
+            const std::uint32_t swapped = cube.indices[i + 1U];
+            cube.indices[i + 1U] = cube.indices[i + 2U];
+            cube.indices[i + 2U] = swapped;
+        }
+        for (std::uint32_t i = 0U; i < 24U; ++i)
+        {
+            cube.vertices[i].normal = cube.vertices[i].normal * -1.0F;
+        }
+    }
+    return cube;
+}
+
+MJQ::Renderer::MeshHandle CreateCubeMesh(MJQ::Renderer::RenderSystem& renderer, const MeshCube& cube)
+{
+    MJQ::Renderer::ProceduralMeshDesc desc{};
+    desc.vertices = cube.vertices;
+    desc.vertexCount = 24U;
+    desc.indices = cube.indices;
+    desc.indexCount = 36U;
+    MJQ::Core::Math::Vec3 boundsMin = cube.vertices[0].position;
+    MJQ::Core::Math::Vec3 boundsMax = cube.vertices[0].position;
+    for (std::uint32_t i = 1U; i < 24U; ++i)
+    {
+        const MJQ::Core::Math::Vec3& position = cube.vertices[i].position;
+        boundsMin.x = position.x < boundsMin.x ? position.x : boundsMin.x;
+        boundsMin.y = position.y < boundsMin.y ? position.y : boundsMin.y;
+        boundsMin.z = position.z < boundsMin.z ? position.z : boundsMin.z;
+        boundsMax.x = position.x > boundsMax.x ? position.x : boundsMax.x;
+        boundsMax.y = position.y > boundsMax.y ? position.y : boundsMax.y;
+        boundsMax.z = position.z > boundsMax.z ? position.z : boundsMax.z;
+    }
+    desc.localBounds = MJQ::Core::Math::Aabb::FromMinMax(boundsMin, boundsMax);
+    auto mesh = renderer.CreateMesh(desc);
+    REQUIRE(mesh.HasValue());
+    return mesh.Value();
+}
+
 MJQ::Renderer::MaterialHandle CreateUnlit(MJQ::Renderer::RenderSystem& renderer, MJQ::Core::Math::Vec4 color,
                                           MJQ::Resource::ImageHandle texture = {})
 {
@@ -99,15 +151,29 @@ TEST_CASE("ColorSpaceEquivalence matches HardwareSrgb and ManualSrgb clears", "[
         return pixels;
     };
 
+    auto readTarget = [&](MjqRendererTest::OffscreenTarget& target)
+    {
+        auto pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+        if (target.colorFormat == MJQ::RHI::Format::BGRA8Unorm)
+        {
+            MjqRendererTest::ConvertBgraToRgba(pixels);
+        }
+        return pixels;
+    };
+
     const auto hardware = drawClear(MJQ::RHI::Format::RGBA8Srgb);
     const auto manual = drawClear(MJQ::RHI::Format::RGBA8Unorm);
-    for (std::size_t i = 0U; i < hardware.size(); ++i)
-    {
-        const int delta = static_cast<int>(static_cast<std::uint8_t>(hardware[i])) -
-                          static_cast<int>(static_cast<std::uint8_t>(manual[i]));
-        REQUIRE(delta <= 1);
-        REQUIRE(delta >= -1);
-    }
+    MjqRendererTest::RequireBuffersNear(hardware, manual);
+    auto bgraClearTarget = MjqRendererTest::CreateTarget(device, MJQ::RHI::Format::BGRA8Unorm);
+    MJQ::Renderer::RenderSceneView bgraClearView{};
+    bgraClearView.target = MjqRendererTest::MakeTargetDesc(bgraClearTarget);
+    bgraClearView.camera = MjqRendererTest::MakeOrthoCamera();
+    bgraClearView.camera.clearColor = MJQ::Core::Math::Vec4{0.5F, 0.25F, 0.125F, 1.0F};
+    bgraClearView.environment.skyboxMode = MJQ::Renderer::RenderSkyboxMode::None;
+    REQUIRE(renderer.RenderFrame(bgraClearView).HasValue());
+    auto bgraClear = readTarget(bgraClearTarget);
+    MjqRendererTest::DestroyTarget(device, bgraClearTarget);
+    MjqRendererTest::RequireBuffersNear(hardware, bgraClear);
 
     MeshQuad quad = MakeQuad(1.0F, 0.9F, MJQ::Core::Math::Vec4{1.0F, 0.0F, 0.0F, 1.0F});
     auto mesh = CreateQuadMesh(renderer, quad);
@@ -119,19 +185,110 @@ TEST_CASE("ColorSpaceEquivalence matches HardwareSrgb and ManualSrgb clears", "[
     {
         auto target = MjqRendererTest::CreateTarget(device, format);
         DrawOnce(renderer, target, &item, 1U);
-        auto pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+        auto pixels = readTarget(target);
         MjqRendererTest::DestroyTarget(device, target);
         return pixels;
     };
     const auto hardwareUnlit = drawUnlit(MJQ::RHI::Format::RGBA8Srgb);
     const auto manualUnlit = drawUnlit(MJQ::RHI::Format::RGBA8Unorm);
-    for (std::size_t i = 0U; i < hardwareUnlit.size(); ++i)
+    const auto bgraUnlit = drawUnlit(MJQ::RHI::Format::BGRA8Unorm);
+    MjqRendererTest::RequireBuffersNear(hardwareUnlit, manualUnlit);
+    MjqRendererTest::RequireBuffersNear(hardwareUnlit, bgraUnlit);
+
+    MJQ::Renderer::MaterialDesc pbrDesc{};
+    pbrDesc.metallicFactor = 0.0F;
+    pbrDesc.roughnessFactor = 1.0F;
+    pbrDesc.baseColorFactor = MJQ::Core::Math::Vec4{0.8F, 0.4F, 0.2F, 1.0F};
+    pbrDesc.doubleSided = true;
+    auto pbrMaterial = renderer.CreateMaterial(pbrDesc);
+    REQUIRE(pbrMaterial.HasValue());
+    MJQ::Renderer::RenderDrawItem pbrItem{};
+    pbrItem.mesh = mesh;
+    pbrItem.materialOverride = pbrMaterial.Value();
+    MJQ::Renderer::RenderDirectionalLight pbrLight{};
+    pbrLight.direction = MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.0F};
+    pbrLight.intensity = 3.0F;
+    auto drawPbr = [&](MJQ::RHI::Format format)
     {
-        const int delta = static_cast<int>(static_cast<std::uint8_t>(hardwareUnlit[i])) -
-                          static_cast<int>(static_cast<std::uint8_t>(manualUnlit[i]));
-        REQUIRE(delta <= 1);
-        REQUIRE(delta >= -1);
-    }
+        auto target = MjqRendererTest::CreateTarget(device, format);
+        MJQ::Renderer::RenderSceneView view{};
+        view.target = MjqRendererTest::MakeTargetDesc(target);
+        view.camera = MjqRendererTest::MakeOrthoCamera();
+        view.drawItems = &pbrItem;
+        view.drawItemCount = 1U;
+        view.directionalLights = &pbrLight;
+        view.directionalLightCount = 1U;
+        view.environment.skyboxMode = MJQ::Renderer::RenderSkyboxMode::None;
+        view.environment.ambientIntensity = 0.0F;
+        view.environment.toneMapMode = MJQ::Renderer::ToneMapMode::Disabled;
+        view.environment.exposure = 1.0F;
+        REQUIRE(renderer.RenderFrame(view).HasValue());
+        auto pixels = readTarget(target);
+        MjqRendererTest::DestroyTarget(device, target);
+        return pixels;
+    };
+    const auto hardwarePbr = drawPbr(MJQ::RHI::Format::RGBA8Srgb);
+    MjqRendererTest::RequireBuffersNear(hardwarePbr, drawPbr(MJQ::RHI::Format::RGBA8Unorm));
+    MjqRendererTest::RequireBuffersNear(hardwarePbr, drawPbr(MJQ::RHI::Format::BGRA8Unorm));
+
+    root.WriteBytes("sky.tga", MjqRendererTest::MakeTga32(2U, 2U, MjqRendererTest::SolidRgba(2U, 2U, 180U, 90U, 40U)));
+    auto skyImage = resources.LoadImage("sky.tga", {.forceRgba = true, .srgb = true});
+    REQUIRE(skyImage.HasValue());
+    auto drawSky = [&](MJQ::RHI::Format format)
+    {
+        auto target = MjqRendererTest::CreateTarget(device, format);
+        MJQ::Renderer::RenderSceneView view{};
+        view.target = MjqRendererTest::MakeTargetDesc(target);
+        view.camera = MjqRendererTest::MakeLookCamera(MJQ::Core::Math::Mat4::Identity());
+        view.environment.skyboxMode = MJQ::Renderer::RenderSkyboxMode::Cubemap;
+        view.environment.toneMapMode = MJQ::Renderer::ToneMapMode::Disabled;
+        view.environment.exposure = 1.0F;
+        view.environment.skyboxExposure = 1.0F;
+        for (std::uint32_t face = 0U; face < 6U; ++face)
+        {
+            view.environment.skyboxFaces[face] = skyImage.Value();
+        }
+        REQUIRE(renderer.RenderFrame(view).HasValue());
+        auto pixels = readTarget(target);
+        MjqRendererTest::DestroyTarget(device, target);
+        return pixels;
+    };
+    const auto hardwareSky = drawSky(MJQ::RHI::Format::RGBA8Srgb);
+    MjqRendererTest::RequireBuffersNear(hardwareSky, drawSky(MJQ::RHI::Format::RGBA8Unorm));
+    MjqRendererTest::RequireBuffersNear(hardwareSky, drawSky(MJQ::RHI::Format::BGRA8Unorm));
+
+    auto debugResult = MJQ::Debug::DebugContext::Create();
+    REQUIRE(debugResult.HasValue());
+    MJQ::Debug::DebugContext debug = static_cast<MJQ::Debug::DebugContext&&>(debugResult.Value());
+    debug.BeginFrame(0.016);
+    MJQ::Debug::DebugDrawOptions overlay{};
+    overlay.depthTest = false;
+    overlay.colorRgba8 = MJQ::Debug::PackColorRgba8(220U, 40U, 180U);
+    debug.DrawLine(MJQ::Core::Math::Vec3{-0.9F, 0.0F, 1.0F}, MJQ::Core::Math::Vec3{0.9F, 0.0F, 1.0F}, overlay);
+    const auto debugSnapshot = debug.ExtractDrawSnapshot();
+    auto drawDebug = [&](MJQ::RHI::Format format)
+    {
+        auto target = MjqRendererTest::CreateTarget(device, format);
+        MJQ::Renderer::RenderSceneView view{};
+        view.target = MjqRendererTest::MakeTargetDesc(target);
+        view.camera = MjqRendererTest::MakeOrthoCamera();
+        view.environment.skyboxMode = MJQ::Renderer::RenderSkyboxMode::None;
+        view.debugDraw = debugSnapshot;
+        REQUIRE(renderer.RenderFrame(view).HasValue());
+        auto pixels = readTarget(target);
+        MjqRendererTest::DestroyTarget(device, target);
+        return pixels;
+    };
+    const auto hardwareDebug = drawDebug(MJQ::RHI::Format::RGBA8Srgb);
+    const auto debugLinePixel =
+        MjqRendererTest::FindPixelNear(hardwareDebug, MjqRendererTest::kTargetSize, MjqRendererTest::kTargetSize, 8U,
+                                       14U, 24U, 18U, 220U, 40U, 180U, 40U);
+    REQUIRE(debugLinePixel.found);
+    MjqRendererTest::RequirePixelNear(hardwareDebug, MjqRendererTest::kTargetSize, debugLinePixel.x, debugLinePixel.y,
+                                      220U, 40U, 180U, 40U);
+    MjqRendererTest::RequireBuffersNear(hardwareDebug, drawDebug(MJQ::RHI::Format::RGBA8Unorm));
+    MjqRendererTest::RequireBuffersNear(hardwareDebug, drawDebug(MJQ::RHI::Format::BGRA8Unorm));
+    debug.EndFrame();
 
     auto hdr = MjqRendererTest::CreateTarget(device, MJQ::RHI::Format::RGBA16Float);
     MJQ::Renderer::RenderSceneView hdrView{};
@@ -253,6 +410,45 @@ TEST_CASE("TextureUvAndSkyboxCube keeps 2D orientation and cube face colors", "[
     pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
     MjqRendererTest::RequirePixelNear(pixels, target.width, 16U, 6U, 255U, 0U, 0U, 32U);
     MjqRendererTest::RequirePixelNear(pixels, target.width, 16U, 26U, 0U, 255U, 0U, 32U);
+    for (std::uint32_t face = 0U; face < 6U; ++face)
+    {
+        sky.camera = MjqRendererTest::MakeLookCamera(looks[face]);
+        REQUIRE(renderer.RenderFrame(sky).HasValue());
+        pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+        MjqRendererTest::RequirePixelNear(pixels, target.width, 16U, 6U, 255U, 0U, 0U, 40U);
+        MjqRendererTest::RequirePixelNear(pixels, target.width, 16U, 26U, 0U, 255U, 0U, 40U);
+    }
+
+    for (std::uint32_t face = 0U; face < 6U; ++face)
+    {
+        sky.environment.skyboxFaces[face] = faces[face];
+    }
+    sky.camera = MjqRendererTest::MakeLookCamera(MJQ::Core::Math::Mat4::Identity());
+    sky.environment.skyboxExposure = 1.0F;
+    REQUIRE(renderer.RenderFrame(sky).HasValue());
+    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+    const int fullSkyLuma = MjqRendererTest::PixelLuma(pixels, target.width, 16U, 16U);
+    sky.environment.skyboxExposure = 0.25F;
+    REQUIRE(renderer.RenderFrame(sky).HasValue());
+    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+    REQUIRE(MjqRendererTest::PixelLuma(pixels, target.width, 16U, 16U) + 20 < fullSkyLuma);
+
+    sky.environment.skyboxExposure = 1.0F;
+    MeshQuad foregroundQuad = MakeQuad(1.0F, 0.4F, MJQ::Core::Math::Vec4{1.0F, 0.0F, 0.0F, 1.0F});
+    auto foregroundMesh = CreateQuadMesh(renderer, foregroundQuad);
+    auto foreground = CreateUnlit(renderer, MJQ::Core::Math::Vec4{1.0F, 0.0F, 0.0F, 1.0F});
+    MJQ::Renderer::RenderDrawItem foregroundItem{};
+    foregroundItem.mesh = foregroundMesh;
+    foregroundItem.materialOverride = foreground;
+    sky.camera = MjqRendererTest::MakeOrthoCamera();
+    sky.drawItems = &foregroundItem;
+    sky.drawItemCount = 1U;
+    REQUIRE(renderer.RenderFrame(sky).HasValue());
+    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+    MjqRendererTest::RequirePixelNear(pixels, target.width, 16U, 16U, 255U, 0U, 0U, 24U);
+    MjqRendererTest::RequirePixelNear(pixels, target.width, 1U, 1U, faceRgb[4][0], faceRgb[4][1], faceRgb[4][2], 32U);
+    sky.drawItems = nullptr;
+    sky.drawItemCount = 0U;
 
     root.WriteBytes("gray.tga", MjqRendererTest::MakeTga8(2U, 2U, 128U));
     auto gray = resources.LoadImage("gray.tga", {.forceRgba = false, .srgb = false});
@@ -471,39 +667,177 @@ TEST_CASE("PbrLightsAndTbnMatrix covers punctual lights and normal-map TBN paths
     REQUIRE(static_cast<int>(authoredLit) > static_cast<int>(wrongLit) + 8);
     REQUIRE(static_cast<int>(sentinelLit) > static_cast<int>(wrongLit) + 8);
 
+    MeshCube authoredCube = MakeCube(MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.5F}, 0.55F, true);
+    MeshCube sentinelCube = MakeCube(MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.5F}, 0.55F, false);
+    auto authoredCubeMesh = CreateCubeMesh(renderer, authoredCube);
+    auto sentinelCubeMesh = CreateCubeMesh(renderer, sentinelCube);
+    const MJQ::Core::Math::Mat4 rotateCube = MJQ::Core::Math::Mat4::Translate(MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.5F}) *
+                                             MJQ::Core::Math::Mat4::RotateY(MJQ::Core::Math::Radians(45.0F)) *
+                                             MJQ::Core::Math::Mat4::Translate(MJQ::Core::Math::Vec3{0.0F, 0.0F, -1.5F});
+    const MJQ::Core::Math::Vec3 quadLightFromPlusX{-1.0F, 0.0F, 0.35F};
+    const MJQ::Core::Math::Vec3 quadLightFromMinusX{1.0F, 0.0F, 0.35F};
+
+    auto renderNormal = [&](MJQ::Renderer::MeshHandle meshHandle, const MJQ::Core::Math::Mat4& world,
+                            bool negativeScale, const MJQ::Renderer::RenderCameraView& camera,
+                            MJQ::Resource::ImageHandle normalTexture, bool doubleSided,
+                            const MJQ::Core::Math::Vec3& lightDirection)
+    {
+        pbr.normalTexture = normalTexture;
+        pbr.doubleSided = doubleSided;
+        REQUIRE(renderer.UpdateMaterial(material.Value(), pbr).HasValue());
+        item.mesh = meshHandle;
+        item.worldMatrix = world;
+        item.worldNegativeScale = negativeScale;
+        view.camera = camera;
+        light.direction = lightDirection;
+        view.directionalLights = &light;
+        view.directionalLightCount = 1U;
+        REQUIRE(renderer.RenderFrame(view).HasValue());
+        return MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+    };
+    auto sampleLuma = [&](MJQ::Renderer::MeshHandle meshHandle, const MJQ::Core::Math::Mat4& world, bool negativeScale,
+                          const MJQ::Renderer::RenderCameraView& camera, MJQ::Resource::ImageHandle normalTexture,
+                          bool doubleSided, const MJQ::Core::Math::Vec3& lightDirection, std::uint32_t x,
+                          std::uint32_t y)
+    {
+        const auto pixels =
+            renderNormal(meshHandle, world, negativeScale, camera, normalTexture, doubleSided, lightDirection);
+        return MjqRendererTest::PixelLuma(pixels, target.width, x, y);
+    };
+    auto requireDirectionalOffsetAt =
+        [&](MJQ::Renderer::MeshHandle meshHandle, const MJQ::Core::Math::Mat4& world, bool negativeScale,
+            const MJQ::Renderer::RenderCameraView& camera, bool doubleSided, std::uint32_t x, std::uint32_t y,
+            const MJQ::Core::Math::Vec3& lightPlus, const MJQ::Core::Math::Vec3& lightMinus, bool expectPlusPositive,
+            const char* caseName)
+    {
+        const int flatPlus =
+            sampleLuma(meshHandle, world, negativeScale, camera, flatNormal.Value(), doubleSided, lightPlus, x, y);
+        const int tiltPlus =
+            sampleLuma(meshHandle, world, negativeScale, camera, tiltNormal.Value(), doubleSided, lightPlus, x, y);
+        const int flatMinus =
+            sampleLuma(meshHandle, world, negativeScale, camera, flatNormal.Value(), doubleSided, lightMinus, x, y);
+        const int tiltMinus =
+            sampleLuma(meshHandle, world, negativeScale, camera, tiltNormal.Value(), doubleSided, lightMinus, x, y);
+        INFO(caseName << " sample " << x << "," << y << " flatPlus " << flatPlus << " tiltPlus " << tiltPlus
+                      << " flatMinus " << flatMinus << " tiltMinus " << tiltMinus);
+        REQUIRE(flatPlus > 18);
+        REQUIRE(flatMinus > 18);
+        const int deltaPlus = tiltPlus - flatPlus;
+        const int deltaMinus = tiltMinus - flatMinus;
+        REQUIRE((deltaPlus >= 4 || deltaPlus <= -4));
+        REQUIRE((deltaMinus >= 4 || deltaMinus <= -4));
+        if (expectPlusPositive)
+        {
+            REQUIRE(deltaPlus >= 4);
+            REQUIRE(deltaMinus <= -4);
+        }
+        else
+        {
+            REQUIRE(deltaPlus <= -4);
+            REQUIRE(deltaMinus >= 4);
+        }
+        return tiltPlus;
+    };
+    auto requireMeshMatrix = [&](MJQ::Renderer::MeshHandle meshHandle, MJQ::Renderer::MeshHandle backMeshHandle,
+                                 const MJQ::Core::Math::Mat4& frontWorld, const MJQ::Core::Math::Mat4& backWorld,
+                                 bool backNegativeScale, std::uint32_t frontX, std::uint32_t negativeX,
+                                 std::uint32_t mirroredX, std::uint32_t backX, std::uint32_t y,
+                                 const MJQ::Core::Math::Vec3& lightPlus, const MJQ::Core::Math::Vec3& lightMinus,
+                                 bool backExpectPlusPositive, bool expectCulledBack, const char* meshName)
+    {
+        auto identityCamera = MjqRendererTest::MakeOrthoCamera();
+        identityCamera.position = MJQ::Core::Math::Vec3{0.0F, 0.0F, -8.0F};
+        requireDirectionalOffsetAt(meshHandle, frontWorld, false, identityCamera, true, frontX, y, lightPlus,
+                                   lightMinus, true, "front");
+        const MJQ::Core::Math::Mat4 negativeWorld =
+            MJQ::Core::Math::Mat4::Scale(MJQ::Core::Math::Vec3{-1.0F, 1.0F, 1.0F}) * frontWorld;
+        requireDirectionalOffsetAt(meshHandle, negativeWorld, true, identityCamera, true, negativeX, y, lightPlus,
+                                   lightMinus, false, "negScale");
+        auto mirroredCamera = identityCamera;
+        mirroredCamera.viewMatrix = MJQ::Core::Math::Mat4::Scale(MJQ::Core::Math::Vec3{-1.0F, 1.0F, 1.0F});
+        requireDirectionalOffsetAt(meshHandle, frontWorld, false, mirroredCamera, true, mirroredX, y, lightPlus,
+                                   lightMinus, true, "mirrorCam");
+        requireDirectionalOffsetAt(backMeshHandle, backWorld, backNegativeScale, identityCamera, true, backX, y,
+                                   lightPlus, lightMinus, backExpectPlusPositive, "back");
+        INFO(meshName);
+        const auto culledBack = renderNormal(backMeshHandle, backWorld, backNegativeScale, identityCamera,
+                                             tiltNormal.Value(), false, lightPlus);
+        if (expectCulledBack)
+        {
+            REQUIRE(MjqRendererTest::PixelLuma(culledBack, target.width, backX, y) <= 8);
+        }
+        else
+        {
+            const auto frontSingle =
+                renderNormal(meshHandle, frontWorld, false, identityCamera, tiltNormal.Value(), false, lightPlus);
+            REQUIRE(MjqRendererTest::PixelLuma(frontSingle, target.width, frontX, y) > 18);
+        }
+    };
+
+    const MJQ::Core::Math::Mat4 identityWorld = MJQ::Core::Math::Mat4::Identity();
+    const MJQ::Core::Math::Mat4 quadBack = MJQ::Core::Math::Mat4::Translate(MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.0F}) *
+                                           MJQ::Core::Math::Mat4::RotateY(MJQ::Core::Math::Radians(180.0F)) *
+                                           MJQ::Core::Math::Mat4::Translate(MJQ::Core::Math::Vec3{0.0F, 0.0F, -1.0F});
+    requireMeshMatrix(authoredMesh, authoredMesh, identityWorld, quadBack, false, 16U, 16U, 16U, 16U, 16U,
+                      quadLightFromPlusX, quadLightFromMinusX, true, true, "authoredQuad");
+    requireMeshMatrix(sentinelMesh, sentinelMesh, identityWorld, quadBack, false, 16U, 16U, 16U, 16U, 16U,
+                      quadLightFromPlusX, quadLightFromMinusX, true, true, "sentinelQuad");
+    const MJQ::Core::Math::Vec3 cubeLightFromPlusX{0.0F, 0.0F, 1.0F};
+    const MJQ::Core::Math::Vec3 cubeLightFromMinusX{0.85F, 0.0F, 0.35F};
+    MeshCube authoredBackCube = MakeCube(MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.5F}, 0.55F, true, true);
+    MeshCube sentinelBackCube = MakeCube(MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.5F}, 0.55F, false, true);
+    auto authoredBackCubeMesh = CreateCubeMesh(renderer, authoredBackCube);
+    auto sentinelBackCubeMesh = CreateCubeMesh(renderer, sentinelBackCube);
+    requireMeshMatrix(authoredCubeMesh, authoredBackCubeMesh, rotateCube, rotateCube, false, 11U, 11U, 20U, 11U, 16U,
+                      cubeLightFromPlusX, cubeLightFromMinusX, false, false, "authoredCube");
+    requireMeshMatrix(sentinelCubeMesh, sentinelBackCubeMesh, rotateCube, rotateCube, false, 11U, 11U, 20U, 11U, 16U,
+                      cubeLightFromPlusX, cubeLightFromMinusX, false, false, "sentinelCube");
+    auto compareCamera = MjqRendererTest::MakeOrthoCamera();
+    compareCamera.position = MJQ::Core::Math::Vec3{0.0F, 0.0F, -8.0F};
+    const int authoredCubeLit = sampleLuma(authoredCubeMesh, rotateCube, false, compareCamera, tiltNormal.Value(), true,
+                                           cubeLightFromPlusX, 11U, 16U);
+    const int sentinelCubeLit = sampleLuma(sentinelCubeMesh, rotateCube, false, compareCamera, tiltNormal.Value(), true,
+                                           cubeLightFromPlusX, 11U, 16U);
+    REQUIRE(authoredCubeLit - sentinelCubeLit <= 16);
+    REQUIRE(sentinelCubeLit - authoredCubeLit <= 16);
+
     light.direction = MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.0F};
-    const MJQ::Core::Math::Mat4 rotateAroundQuad =
-        MJQ::Core::Math::Mat4::Translate(MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.0F}) *
-        MJQ::Core::Math::Mat4::RotateY(MJQ::Core::Math::Radians(45.0F)) *
-        MJQ::Core::Math::Mat4::Translate(MJQ::Core::Math::Vec3{0.0F, 0.0F, -1.0F});
-    item.mesh = sentinelMesh;
-    item.worldMatrix = rotateAroundQuad;
-    REQUIRE(renderer.RenderFrame(view).HasValue());
-    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
-    REQUIRE(static_cast<std::uint8_t>(pixels[center]) > 8U);
-
-    item.worldMatrix = MJQ::Core::Math::Mat4::Scale(MJQ::Core::Math::Vec3{-1.0F, 1.0F, 1.0F});
-    item.worldNegativeScale = true;
-    REQUIRE(renderer.RenderFrame(view).HasValue());
-    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
-    REQUIRE(static_cast<std::uint8_t>(pixels[center]) > 8U);
-
+    pbr.normalTexture = {};
+    pbr.metallicFactor = 0.0F;
+    pbr.roughnessFactor = 1.0F;
+    pbr.doubleSided = true;
+    REQUIRE(renderer.UpdateMaterial(material.Value(), pbr).HasValue());
+    item.mesh = authoredMesh;
     item.worldMatrix = MJQ::Core::Math::Mat4::Identity();
     item.worldNegativeScale = false;
-    view.camera.viewMatrix = MJQ::Core::Math::Mat4::Scale(MJQ::Core::Math::Vec3{-1.0F, 1.0F, 1.0F});
-    REQUIRE(renderer.RenderFrame(view).HasValue());
-    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
-    REQUIRE(static_cast<std::uint8_t>(pixels[center]) > 8U);
-
     view.camera = MjqRendererTest::MakeOrthoCamera();
-    item.worldMatrix = MJQ::Core::Math::Mat4::Translate(MJQ::Core::Math::Vec3{0.0F, 0.0F, 1.0F}) *
-                       MJQ::Core::Math::Mat4::RotateY(MJQ::Core::Math::Radians(180.0F)) *
-                       MJQ::Core::Math::Mat4::Translate(MJQ::Core::Math::Vec3{0.0F, 0.0F, -1.0F});
+    view.directionalLights = &light;
+    view.directionalLightCount = 1U;
     REQUIRE(renderer.RenderFrame(view).HasValue());
     pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
-    REQUIRE(static_cast<std::uint8_t>(pixels[center]) > 8U);
+    const int dielectricLuma = MjqRendererTest::PixelLuma(pixels, target.width, 16U, 16U);
+    pbr.metallicFactor = 1.0F;
+    REQUIRE(renderer.UpdateMaterial(material.Value(), pbr).HasValue());
+    REQUIRE(renderer.RenderFrame(view).HasValue());
+    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+    const int metalLuma = MjqRendererTest::PixelLuma(pixels, target.width, 16U, 16U);
+    REQUIRE(((dielectricLuma - metalLuma >= 4) || (metalLuma - dielectricLuma >= 4)));
 
-    pbr.normalTexture = {};
+    pbr.metallicFactor = 0.0F;
+    pbr.roughnessFactor = 0.08F;
+    REQUIRE(renderer.UpdateMaterial(material.Value(), pbr).HasValue());
+    REQUIRE(renderer.RenderFrame(view).HasValue());
+    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+    const int smoothLuma = MjqRendererTest::PixelLuma(pixels, target.width, 16U, 16U);
+    pbr.roughnessFactor = 1.0F;
+    REQUIRE(renderer.UpdateMaterial(material.Value(), pbr).HasValue());
+    REQUIRE(renderer.RenderFrame(view).HasValue());
+    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+    const int roughLuma = MjqRendererTest::PixelLuma(pixels, target.width, 16U, 16U);
+    REQUIRE(((smoothLuma - roughLuma >= 4) || (roughLuma - smoothLuma >= 4)));
+
+    pbr.metallicFactor = 0.0F;
+    pbr.roughnessFactor = 1.0F;
     pbr.occlusionTexture = darkAo.Value();
     pbr.occlusionStrength = 1.0F;
     REQUIRE(renderer.UpdateMaterial(material.Value(), pbr).HasValue());
@@ -593,6 +927,11 @@ TEST_CASE("ResourceEventsAndHandles reloads textures used by materials", "[Rende
     DrawOnce(renderer, target, &item, 1U);
     pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
     MjqRendererTest::RequirePixelNear(pixels, target.width, 16U, 16U, 255U, 255U, 255U, 16U);
+    REQUIRE(renderer.RenderFrame(sky).HasValue());
+    pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
+    REQUIRE(static_cast<int>(MjqRendererTest::PixelChannel(pixels, target.width, 16U, 16U, 0U)) <= 8);
+    REQUIRE(static_cast<int>(MjqRendererTest::PixelChannel(pixels, target.width, 16U, 16U, 1U)) <= 8);
+    REQUIRE(static_cast<int>(MjqRendererTest::PixelChannel(pixels, target.width, 16U, 16U, 2U)) <= 8);
 
     root.WriteBytes("quad.bin", MjqRendererTest::MakeQuadBin(false));
     root.WriteText("nomat.gltf", MjqRendererTest::MakeQuadGltf("quad.bin", false, false, "[1,0,0,1]"));
@@ -711,7 +1050,10 @@ TEST_CASE("DebugLinesDualBucket draws overlay through occluders", "[Renderer][GP
     view.debugDraw = snapshot;
     REQUIRE(renderer.RenderFrame(view).HasValue());
     auto pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
-    MjqRendererTest::RequirePixelNear(pixels, target.width, 16U, 16U, 255U, 255U, 0U, 40U);
+    const auto overlayPixel =
+        MjqRendererTest::FindPixelNear(pixels, target.width, target.height, 8U, 14U, 24U, 18U, 255U, 255U, 0U, 40U);
+    REQUIRE(overlayPixel.found);
+    MjqRendererTest::RequirePixelNear(pixels, target.width, overlayPixel.x, overlayPixel.y, 255U, 255U, 0U, 40U);
 
     debug.EndFrame();
     debug.BeginFrame(0.016);
@@ -722,7 +1064,7 @@ TEST_CASE("DebugLinesDualBucket draws overlay through occluders", "[Renderer][GP
     view.debugDraw = debug.ExtractDrawSnapshot();
     REQUIRE(renderer.RenderFrame(view).HasValue());
     pixels = MjqRendererTest::ReadbackRgba8(device, target.color, target.width, target.height);
-    MjqRendererTest::RequirePixelNear(pixels, target.width, 16U, 16U, 255U, 0U, 0U, 24U);
+    MjqRendererTest::RequirePixelNear(pixels, target.width, overlayPixel.x, overlayPixel.y, 255U, 0U, 0U, 24U);
     debug.EndFrame();
     MjqRendererTest::DestroyTarget(device, target);
 }

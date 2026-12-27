@@ -5,8 +5,8 @@ ReadWhen: 撰写或阅读项目文档、确认专有名词统一叫法或新增�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-25
-Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010
+Updated: 2026-12-27
+Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../Architecture/SystemArchitecture.md, ADR-0001, ADR-0002, ADR-0003, ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011
 ---
 
 # MJQEngine 术语表
@@ -48,3 +48,5 @@ Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ../A
 | **`SceneWorld`** | `Scene` 模块的显式场景宿主（仅含 `Impl*`），以稀疏集唯一存储纯数据组件并用双向侵入式深度脏桶维护变换层级 | `ADR-0010`、[Scene.md](../Architecture/Modules/Scene.md) |
 | **`Entity`** | `Scene` 模块的 64 位世代强类型实体句柄（`Core::Handle<EntityTag, std::uint64_t>`），支持级联销毁与世代上限槽位退役 | `ADR-0010`、[Scene.md](../Architecture/Modules/Scene.md) |
 | **`InstantiateModel`** | `SceneWorld` 将 `Resource::ModelView` 拓扑节点树原子展开为父子实体层级（兼顾单根/多根与单节点 `ModelComponent`）的辅助接口 | `ADR-0010`、[Scene.md](../Architecture/Modules/Scene.md) |
+| **`RenderSystem`** | `Renderer` 模块的显式渲染宿主（仅含 `Impl*`），负责加载内置着色器、消费 `ResourceManager::DrainEvents`、录制并提交 `RenderSceneView` | `ADR-0011`、[Renderer.md](../Architecture/Modules/Renderer.md) |
+| **`GpuResourceCache`** | `Renderer` 内部的管线无关 GPU 资源缓存层，管理 2D/Cubemap 纹理槽、模型/程序化网格/材质世代池、占位回退与按附件签名懒缓存的 PSO 池 | `ADR-0011`、[Renderer.md](../Architecture/Modules/Renderer.md) |

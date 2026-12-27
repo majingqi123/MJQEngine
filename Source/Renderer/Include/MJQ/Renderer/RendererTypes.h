@@ -104,12 +104,18 @@ struct RendererConfig
 
 /**
  * @brief Read-only per-frame and cache statistics snapshot.
+ *
+ * skippedDrawItemCount includes soft-skipped invalid draw items, draws truncated by
+ * maxExpandedDrawsPerFrame, and draws skipped after pipeline-cache overflow.
  */
 struct RendererStats
 {
     std::uint32_t drawCallCount = 0U;
     std::uint32_t triangleCount = 0U;
     std::uint32_t debugLineCount = 0U;
+    /**
+     * @brief Soft-skipped invalid draws, expansion truncations, and pipeline-cache overflow skips.
+     */
     std::uint32_t skippedDrawItemCount = 0U;
     std::uint32_t skippedLightCount = 0U;
     std::uint32_t clippedLightCount = 0U;

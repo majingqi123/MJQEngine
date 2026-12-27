@@ -6,9 +6,9 @@
 
 MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMake，Windows 优先，不含编辑器），同时用于建设一套“人做决策、AI 做调研与执行”的研发体系。详见 `Docs/Project/ProjectOverview.md`。
 
-**当前阶段：阶段 2（运行时核心）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；仓库已具备最小 CMake 工程骨架、Catch2 单元测试、代码检查与 CI 门禁；阶段 2 已完成全部 8 个运行时模块：Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）、Layer 2 Resource（`ADR-0009`）、Layer 3 Scene（`ADR-0010`）、Layer 3 Renderer（`ADR-0011`）与 Layer 4 Runtime（`ADR-0012`，含 `Examples/SkyboxApp`）。
+**当前阶段：阶段 3（1.0 发布）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；阶段 2 已完成全部 8 个运行时模块：Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）、Layer 2 Resource（`ADR-0009`）、Layer 3 Scene（`ADR-0010`）、Layer 3 Renderer（`ADR-0011`）与 Layer 4 Runtime（`ADR-0012`，含 `Examples/SkyboxApp`）。
 
-**当前任务：等待负责人提出下一个需求。**（最近完成：REQ-0013 Runtime 模块设计与实现，级别 L，已于 2026-12-27 验收通过，`ADR-0012` 与 `Docs/Architecture/Modules/Runtime.md` 均已设为 `Approved`，交付记录见 `Work/Deliveries/RuntimeModule/`。）
+**当前任务：REQ-0014（1.0 SDK 打包、天空盒项目模板与配套文档），级别 L（阶段 3 实施中，方案 PROP-0014 v3 / ADR-0013 已批准，L2 授权；见 `Work/Tasks/SdkPackagingAndTemplate/TaskList.md`）。**（最近完成并推送：REQ-0013 Runtime 模块设计与实现，提交 `f07b194`。）
 
 ## 2. 开始任何任务前
 
@@ -95,6 +95,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Decisions/ADR-0010-SceneModule.md` | 确定 MJQEngine Layer 3 Scene 模块的显式 SceneWorld（Impl*）、64 位世代 Entity 句柄、纯数据组件稀疏集唯一存储、双向侵入式深度脏桶、零查表只读帧提取视图及 DecomposeTrs/InstantiateModel 契约（纯 C++20 零第三方库） | 设计或实现 Scene 模块，以及上层 Runtime/应用层对接实体层级、变换、相机/模型/光照组件或只读帧提取视图时 |
 | `Docs/Decisions/ADR-0011-RendererModule.md` | 确定 MJQEngine Layer 3 Renderer 模块的显式 RenderSystem（Impl*）、扁平只读帧快照 RenderSceneView、管线无关 GpuResourceCache、分频 BindGroup 前向 PBR 管线、确定性哨兵偏导切线（闭环 TD-0002）与三类目标色彩空间契约（纯 C++20 + GLSL 430 core 零第三方库） | 设计或实现 Renderer 模块、编写内置 GLSL 着色器，以及上层 Runtime/应用层对接 RenderSceneView、程序化网格、标准材质或渲染目标时 |
 | `Docs/Decisions/ADR-0012-RuntimeModule.md` | 确定 MJQEngine Layer 4 Runtime 模块的显式不透明 EngineContext（Impl*）、方式 A 托管入口 Run、预分配 SceneFrameExtractor、headless 离屏闭环与 <MJQ/Engine.h> 聚合头方案（纯 C++20 零第三方库） | 设计或实现 Runtime 模块，以及上层应用通过 <MJQ/Engine.h> 对接 EngineConfig、EngineContext、Application 与主循环时 |
+| `Docs/Decisions/ADR-0013-SdkPackagingAndTemplate.md` | 确定采用增强 CMakePackageConfigHelpers 导出、纯标准库 Scripts/PackageSdk.py 双形态打包、Templates/SkyboxTemplate/ 与 Docs/SDK/ 交付 1.0 SDK 并闭环 TD-0001 | 维护 SDK 打包脚本、CMake 包导出、项目模板或 SDK 配套文档时 |
 | `Docs/Environment/BuildAndRun.md` | 从零配置 MJQEngine 开发环境（VS 2022、Python .venv、IDE 格式化）、使用 CMakePresets 构建与测试、安装与 ConsumerTest 验证及外部调试入口挂载步骤 | 首次搭建开发环境、执行本地配置/编译/测试/安装、配置外部调试项目或排查常见构建问题时 |
 | `Docs/Environment/EnvironmentRequirements.md` | 定义开发、构建、测试和 CI 所需的工具与版本要求 | 配置新的开发机器时；新增或升级开发工具时；环境相关的构建或测试失败时 |
 | `Docs/Project/FeatureCapabilities.md` | 如实记录 MJQEngine 当前已验证的工程基础能力与尚未实现的 1.0 目标业务模块 | 评估当前引擎实际具备哪些功能、核对模块实现进度或避免误判已规划文档为已实现功能时 |
@@ -102,6 +103,9 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Project/ProjectOverview.md` | 定义项目是什么、为什么做、目标、引擎定位、交付形态、技术方向、阶段划分、完成标准和核心原则 | 首次接触项目时；评估需求或方案是否符合项目方向时；涉及阶段划分或 1.0 完成标准时 |
 | `Docs/Project/Scope.md` | 规定引擎 1.0 做什么、不做什么、后续候选方向、对未来功能的设计约束，以及范围变更流程 | 接到新需求时；设计 Renderer 或 RHI 时；实现中发现可能需要额外功能时 |
 | `Docs/Project/TechDebt.md` | 登记 MJQEngine 已识别的技术债务、遗留风险与阶段性待复核事项 | 验收后记录遗留问题、规划重构或阶段 3 打包前复核已知待办时 |
+| `Docs/SDK/ApiOverview.md` | 说明 <MJQ/Engine.h> 聚合入口、方式 A 生命周期、错误处理约定，并导航至 8 个模块权威文档 | 使用 MJQEngine 公共 API 开发应用或检索模块职责与契约时 |
+| `Docs/SDK/KnownLimitations.md` | 记录 MJQEngine 0.1.0 SDK 的已知限制、范围边界、常见报错排查方法及版本兼容性说明 | 使用 SDK 遇到编译、链接、运行时错误或需要确认当前限制时 |
+| `Docs/SDK/QuickStart.md` | 指导从解压 MJQEngine 0.1.0 SDK 到配置、编译并运行 SkyboxTemplate 的完整步骤 | 首次使用 MJQEngine SDK 创建或构建应用程序时 |
 | `Docs/Standards/CodingStandards.md` | 规定 MJQEngine 的 C++20 排版格式、头文件组织、语言特性边界、异常与 RTTI 契约（E1）、动态 ABI 约束、Doxygen 注释及自动检查规则 | 编写、修改或审查任何 C++ 源码、头文件、测试或示例代码时 |
 | `Docs/Standards/DocumentationRules.md` | 规定所有文档的分类、目录、命名、元数据、状态、变更控制、更新机制，以及知识库的建设规则 | 新建、修改或归档任何文档时；判断某份文档是否具有约束力时；引用知识库内容时 |
 | `Docs/Standards/GitWorkflow.md` | 规定 MJQEngine 的分支使用、英文提交信息、合并提交策略、L3 提交推送权限及与 GitHub Actions ci-gate 门禁的配合规则 | 准备创建分支、编写提交信息、发起 Pull Request 或配置分支保护时 |

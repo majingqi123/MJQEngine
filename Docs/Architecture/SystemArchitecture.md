@@ -5,7 +5,7 @@ ReadWhen: 设计或实现任何引擎运行时模块、检查模块依赖方向�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-23
+Updated: 2026-12-27
 Related: ADR-0004, ADR-0001, ADR-0002, ADR-0008, ../Project/ProjectOverview.md, ../Project/Scope.md, ../Project/FeatureCapabilities.md, ../Standards/CodingStandards.md, ../Standards/NamingConventions.md
 ---
 
@@ -69,7 +69,7 @@ flowchart TD
 ## 3. CMake 目标、安装面与单测约定
 
 1. **目录与聚合入口**：模块源码统一置于 `Source/<Module>/{Include/MJQ/<Module>/,Src/}`（平台实现置于 `Src/Platform/<Platform>/`）；聚合头文件 `<MJQ/Engine.h>` 置于 `Source/Runtime/Include/MJQ/Engine.h`。
-2. **单一对外安装入口**：SDK 安装面维持以 `MJQ::Engine` 为核心对外入口（沿用 `ADR-0001` 第 5.4 节与 `CMake/PackageConfig.cmake` 现行策略），不向外部消费者导出 8 个独立模块目标以防内部 DAG 固化为公共 ABI。
+2. **单一对外安装入口**：`MJQ::Engine` 是面向外部消费者的**唯一官方消费入口**（模板与文档均禁止示例直接链接 `MJQ::Core`～`MJQ::Runtime`）。注：当前静态模式下 `MJQEngine` 为 `INTERFACE` 聚合目标，按 CMake 导出规则，8 个模块目标（`MJQ::Core`～`MJQ::Runtime`）作为静态链接传递闭包仍存在于 `MJQEngineTargets.cmake` 中，详见 `ADR-0013`（决策 D7(a)）。
 3. **动态与静态构建形态**：
    - `MJQ_BUILD_SHARED=ON` 时，8 个模块均以 `OBJECT` 库构建，最终由 `MJQEngine` 目标统一链接各模块的私有第三方依赖（如 GLFW、GL 加载器），合成为单一 `MJQEngine.dll`。
    - 仓库内静态单元测试（`Tests/`）须显式链接被测模块的**完整依赖闭包**（例如测试 `Resource` 须链接 `MJQ::Resource` 与 `MJQ::Platform`）；动态模式下测试链接 `MJQ::Engine` 并验证 `MJQ_ENGINE_API` 导出符号（`MJQEngine.dll` 加载时零隐式图形初始化）。
@@ -120,3 +120,4 @@ flowchart TD
 |---|---|
 | 2026-12-17 | 初版批准（REQ-0005 / PROP-0005 v3 / ADR-0004）：确立 8 模块严格单向 DAG、无 `C4251` 风险的 ABI 边界、方式 A 生命周期与线程/管线扩展预留。 |
 | 2026-12-23 | 随 REQ-0009 / PROP-0009 v2 / ADR-0008 获批，将 `Debug` 模块职责措辞由“调试线框/文本收集缓冲”修订为“调试线框收集缓冲与结构化摘要输出”。 |
+| 2026-12-27 | 随 `REQ-0014` / `ADR-0013`（D7(a)）批准，如实修订第 3.2 节对静态 SDK 导出 `MJQ::Core`～`MJQ::Runtime` 传递闭包的说明。 |

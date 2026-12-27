@@ -5,7 +5,7 @@ ReadWhen: 首次搭建开发环境、执行本地配置/编译/测试/安装、�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-17
+Updated: 2026-12-27
 Related: EnvironmentRequirements.md, ADR-0001, ADR-0002, ADR-0003
 ---
 
@@ -78,13 +78,28 @@ cmake --build out/consumer/<Preset>-<Config>
 ```
 
 运行 `MJQConsumerTest.exe`：
-- **静态模式**：直接运行 `out\consumer\windows-msvc-<Config>\MJQConsumerTest.exe`。
-- **动态模式**：由于 `MJQEngine.dll`（`Debug` 构型为 `MJQEngined.dll`）安装在 `out/i/windows-msvc-shared/bin`，运行前须将该目录前置到 `PATH`：
+- **静态与动态模式均直接运行**：`Tests/ConsumerTest/CMakeLists.txt` 已通过 `MJQEngine_DATA_DIR` 获取资源根目录，并在共享模式下通过 `POST_BUILD` 自动将 `MJQEngine[d].dll` 拷贝至 `MJQConsumerTest.exe` 同目录，无需再手动前置 `PATH`。
 
 ```powershell
-$env:PATH = "$PWD\out\i\windows-msvc-shared\bin;" + $env:PATH
 .\out\consumer\windows-msvc-shared-Release\MJQConsumerTest.exe
 ```
+
+### 4.1 一键打包 1.0 SDK（`Scripts/PackageSdk.py`）
+
+按 `ADR-0013`，在已初始化 MSVC 环境的终端中执行：
+
+```powershell
+# 自测（无须编译）
+.venv\Scripts\python.exe Scripts/PackageSdk.py --self-test
+
+# 打包静态与共享双形态 SDK（Debug + Release 共存）并执行解压隔离验证
+.venv\Scripts\python.exe Scripts/PackageSdk.py --variant both --configs Debug Release --verify
+
+# 复用已有构建目录快速打包
+.venv\Scripts\python.exe Scripts/PackageSdk.py --variant both --configs Debug Release --skip-build --verify
+```
+
+打包脚本会在每个 variant 的一次性干净 staging 前缀中执行安装与校验，生成 `out/sdk/MJQEngine-SDK-<version>-windows-x64-<static|shared>.zip`。
 
 ## 5. 挂载外部调试入口（MJQ_EXTERNAL_APP_DIR）
 
@@ -123,3 +138,4 @@ cmake --preset windows-msvc -DMJQ_EXTERNAL_APP_DIR="D:/Projects/MyTestApp"
 | 日期 | 内容 |
 |---|---|
 | 2026-12-17 | 初版批准（REQ-0004）：覆盖前置工具与 Windows SDK 暂不锁定说明、MSVC 终端初始化、6 组 CMakePresets、`install` 与 `ConsumerTest`、`MJQ_EXTERNAL_APP_DIR` 及检查/排错指南。 |
+| 2026-12-27 | 随 `REQ-0014` / `ADR-0013` 批准更新第 4 节：`ConsumerTest` 改为自动部署共享 DLL，补充 `Scripts/PackageSdk.py` 打包与验证命令。 |

@@ -19,13 +19,17 @@ target_link_libraries(MJQConsumerTest
         MJQ::Engine
 )
 
-set(_mjq_consumer_prefix "")
-if(CMAKE_PREFIX_PATH)
-    list(GET CMAKE_PREFIX_PATH 0 _mjq_consumer_prefix)
-endif()
-file(TO_CMAKE_PATH "${_mjq_consumer_prefix}/share/MJQEngine" _mjq_consumer_asset_root)
 target_compile_definitions(MJQConsumerTest
     PRIVATE
-        "MJQ_CONSUMER_ASSET_ROOT=\"${_mjq_consumer_asset_root}\""
+        "MJQ_CONSUMER_ASSET_ROOT=\"${MJQEngine_DATA_DIR}\""
 )
+
+get_target_property(_mjq_engine_type MJQ::Engine TYPE)
+if(WIN32 AND _mjq_engine_type STREQUAL "SHARED_LIBRARY")
+    add_custom_command(
+        TARGET MJQConsumerTest POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy -t $<TARGET_FILE_DIR:MJQConsumerTest> $<TARGET_RUNTIME_DLLS:MJQConsumerTest>
+        COMMAND_EXPAND_LISTS
+    )
+endif()
 

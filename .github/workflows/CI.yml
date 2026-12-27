@@ -60,6 +60,7 @@ jobs:
               - 'Source/**'
               - 'Tests/**'
               - 'Examples/**'
+              - 'Templates/**'
               - 'CMake/**'
               - 'CMakeLists.txt'
               - 'CMakePresets.json'

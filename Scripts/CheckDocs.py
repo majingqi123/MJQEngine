@@ -23,7 +23,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 EXCLUDED_DIRS = {".git", ".venv", "out", "ThirdParty", ".github", ".vs", ".vscode"}
-NAMING_ROOTS = ("Docs", "AI", "Work", "Source", "Tests", "Examples", "Scripts", "CMake")
+NAMING_ROOTS = ("Docs", "AI", "Work", "Source", "Tests", "Examples", "Templates", "Scripts", "CMake")
 ALLOWED_FILENAMES = {
     "README.md",
     "AGENTS.md",

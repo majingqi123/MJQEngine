@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Iterable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CHECK_ROOTS = ("Source", "Tests", "Examples")
+CHECK_ROOTS = ("Source", "Tests", "Examples", "Templates")
 EXCLUDED_PARTS = {"ThirdParty", "out", ".vs", ".venv", ".git"}
 CPP_EXTENSIONS = {".h", ".hpp", ".c", ".cpp", ".inl"}
 SOURCE_EXTENSIONS = {".c", ".cpp"}

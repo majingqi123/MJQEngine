@@ -11,7 +11,7 @@ function(mjq_configure_package_install)
 
     set(_mjq_export_targets MJQEngine)
     if(NOT MJQ_BUILD_SHARED)
-        list(APPEND _mjq_export_targets MJQCore MJQPlatform MJQRHI MJQDebug MJQResource MJQScene MJQRenderer)
+        list(APPEND _mjq_export_targets MJQCore MJQPlatform MJQRHI MJQDebug MJQResource MJQScene MJQRenderer MJQRuntime)
     endif()
 
     install(
@@ -60,6 +60,12 @@ function(mjq_configure_package_install)
 
     install(
         DIRECTORY "${PROJECT_SOURCE_DIR}/Source/Renderer/Include/"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+        FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
+    )
+
+    install(
+        DIRECTORY "${PROJECT_SOURCE_DIR}/Source/Runtime/Include/"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
         FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
     )

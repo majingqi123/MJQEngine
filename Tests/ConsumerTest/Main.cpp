@@ -1,15 +1,35 @@
-#include <MJQ/Core/BuildInfo.h>
-#include <MJQ/Core/Error.h>
-#include <MJQ/Debug/Debug.h>
-#include <MJQ/Platform/Platform.h>
-#include <MJQ/RHI/RHI.h>
-#include <MJQ/Renderer/Renderer.h>
-#include <MJQ/Resource/Resource.h>
-#include <MJQ/Scene/Scene.h>
+#include <MJQ/Engine.h>
 
 #include <cstring>
 #include <iostream>
 #include <string_view>
+
+namespace
+{
+class ConsumerRuntimeApp final : public MJQ::Runtime::Application
+{
+public:
+    bool initCalled = false;
+    bool updateCalled = false;
+    bool shutdownCalled = false;
+
+    [[nodiscard]] MJQ::Core::Result<void> OnInitialize(MJQ::Runtime::EngineContext& context) noexcept override
+    {
+        initCalled = context.IsHeadless() && context.GetOffscreenColorTexture().IsValid();
+        return MJQ::Core::Result<void>::Ok();
+    }
+
+    void OnUpdate(MJQ::Runtime::EngineContext& /*context*/, float /*deltaSeconds*/) noexcept override
+    {
+        updateCalled = true;
+    }
+
+    void OnShutdown(MJQ::Runtime::EngineContext& /*context*/) noexcept override
+    {
+        shutdownCalled = true;
+    }
+};
+} // namespace
 
 int main()
 {
@@ -123,14 +143,27 @@ int main()
         return 19;
     }
 
+    // Release standalone PlatformSystem before calling Runtime::Run (GLFW single-instance guard).
+    winResult.Value() = MJQ::Platform::Window{};
+    system = MJQ::Platform::PlatformSystem{};
+
 #ifndef MJQ_CONSUMER_ASSET_ROOT
 #define MJQ_CONSUMER_ASSET_ROOT "."
 #endif
 
-    auto deviceResult = MJQ::RHI::Device::Create({.openGLVersion = MJQ::RHI::OpenGLVersion::GL43, .headless = true});
-    if (deviceResult.HasError())
+    MJQ::Runtime::EngineConfig config{};
+    config.window.width = 64U;
+    config.window.height = 64U;
+    config.headless = true;
+    config.enableConsoleLog = false;
+    config.maxFrames = 2U;
+    config.resource.assetRoot = MJQ_CONSUMER_ASSET_ROOT;
+
+    ConsumerRuntimeApp app;
+    const auto runResult = MJQ::Runtime::Run(config, app);
+    if (runResult.HasError())
     {
-        const MJQ::Core::ErrorCode code = deviceResult.GetError().code;
+        const MJQ::Core::ErrorCode code = runResult.GetError().code;
         if (code == MJQ::RHI::ToErrorCode(MJQ::RHI::RhiError::ContextCreationFailed) ||
             code == MJQ::RHI::ToErrorCode(MJQ::RHI::RhiError::UnsupportedVersion))
         {
@@ -139,30 +172,10 @@ int main()
         }
         return 20;
     }
-    MJQ::RHI::Device device = std::move(deviceResult.Value());
-
-    auto installedResources = MJQ::Resource::ResourceManager::Create({.assetRoot = MJQ_CONSUMER_ASSET_ROOT});
-    if (installedResources.HasError())
+    if (runResult.Value() != 0 || !app.initCalled || !app.updateCalled || !app.shutdownCalled)
     {
         return 21;
     }
-    MJQ::Resource::ResourceManager installedManager = std::move(installedResources.Value());
-
-    MJQ::Renderer::RendererConfig rendererConfig{};
-    rendererConfig.device = &device;
-    rendererConfig.resourceManager = &installedManager;
-    auto rendererResult = MJQ::Renderer::RenderSystem::Create(rendererConfig);
-    if (rendererResult.HasError())
-    {
-        return 22;
-    }
-    MJQ::Renderer::RenderSystem renderer = std::move(rendererResult.Value());
-    if (!renderer.IsInitialized())
-    {
-        return 23;
-    }
-    renderer.Shutdown();
-    installedManager.Shutdown();
 
     std::cout << "ConsumerTest OK | Shared=" << (info.isSharedBuild ? "ON" : "OFF") << '\n';
     return 0;

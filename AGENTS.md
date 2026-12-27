@@ -6,9 +6,9 @@
 
 MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMake，Windows 优先，不含编辑器），同时用于建设一套“人做决策、AI 做调研与执行”的研发体系。详见 `Docs/Project/ProjectOverview.md`。
 
-**当前阶段：阶段 2（运行时核心）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；仓库已具备最小 CMake 工程骨架、Catch2 单元测试、代码检查与 CI 门禁；阶段 2 已完成 Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）、Layer 2 Resource（`ADR-0009`）、Layer 3 Scene（`ADR-0010`）与 Layer 3 Renderer（`ADR-0011`）模块。
+**当前阶段：阶段 2（运行时核心）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；仓库已具备最小 CMake 工程骨架、Catch2 单元测试、代码检查与 CI 门禁；阶段 2 已完成全部 8 个运行时模块：Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）、Layer 2 Resource（`ADR-0009`）、Layer 3 Scene（`ADR-0010`）、Layer 3 Renderer（`ADR-0011`）与 Layer 4 Runtime（`ADR-0012`，含 `Examples/SkyboxApp`）。
 
-**当前任务：等待负责人提出下一个需求。**（最近完成：REQ-0012 Renderer 模块设计与实现，级别 L，已于 2026-12-27 验收通过，`ADR-0011` 与 `Docs/Architecture/Modules/Renderer.md` 均已设为 `Approved`，交付记录见 `Work/Deliveries/RendererModule/`。）
+**当前任务：等待负责人提出下一个需求。**（最近完成：REQ-0013 Runtime 模块设计与实现，级别 L，已于 2026-12-27 验收通过，`ADR-0012` 与 `Docs/Architecture/Modules/Runtime.md` 均已设为 `Approved`，交付记录见 `Work/Deliveries/RuntimeModule/`。）
 
 ## 2. 开始任何任务前
 
@@ -80,6 +80,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Architecture/Modules/RHI.md` | 定义 MJQEngine Layer 1 RHI 现代显式抽象（Device、64 位世代句柄、4x8 BindGroup、动态 RenderPass + FBO 缓存、CPU 延迟 CommandList）与 OpenGL 4.3（默认非 DSA）/ 4.5+（可选 DSA + glClipControl）双路径 WGL 后端及 Glad v2.0.8 隔离契约 | 使用 RHI 模块或设计依赖 GPU 资源、管线、渲染通道或交换链的上层运行时模块（Renderer/Runtime）时 |
 | `Docs/Architecture/Modules/Renderer.md` | 定义 MJQEngine Layer 3 Renderer 模块的显式 RenderSystem（Impl*）、扁平只读帧快照 RenderSceneView、管线无关 GpuResourceCache、分频 BindGroup 前向 PBR 管线、确定性哨兵偏导切线（闭环 TD-0002）与三类目标色彩空间契约（纯 C++20 + GLSL 430 core 零第三方库） | 使用 Renderer 模块、编写内置 GLSL 着色器，或设计依赖 RenderSceneView、程序化网格、标准材质与渲染目标的上层 Runtime/应用层时 |
 | `Docs/Architecture/Modules/Resource.md` | 定义 MJQEngine Layer 2 Resource 模块的公共头文件布局、stb_image/cgltf 隔离接入、路径安全与图片缓存键、glTF 2.0 左手系转换契约、槽位合并事件队列与延迟回收机制 | 使用 Resource 模块，或设计依赖 CPU 资产句柄、模型/图片/着色器加载与失效事件队列的上层 Scene/Renderer/Runtime 模块时 |
+| `Docs/Architecture/Modules/Runtime.md` | 定义 MJQEngine Layer 4 Runtime 模块的显式不透明 EngineContext（Impl*）、方式 A 托管入口 Run、预分配 SceneFrameExtractor、headless 离屏闭环与 <MJQ/Engine.h> 聚合头方案（纯 C++20 零第三方库） | 使用 Runtime 模块，或上层应用通过 <MJQ/Engine.h> 对接 EngineConfig、EngineContext、Application 与主循环时 |
 | `Docs/Architecture/Modules/Scene.md` | 定义 MJQEngine Layer 3 Scene 模块的显式 SceneWorld（Impl*）、64 位世代 Entity 句柄、纯数据组件稀疏集唯一存储、双向侵入式深度脏桶、零查表只读帧提取视图及 DecomposeTrs/InstantiateModel 契约（纯 C++20 零第三方库） | 使用 Scene 模块，或设计依赖实体层级、变换、相机/模型/光照组件或只读帧提取视图的上层 Runtime/应用层时 |
 | `Docs/Architecture/SystemArchitecture.md` | 定义 MJQEngine 8 个运行时模块的严格单向 DAG、职责边界、CMake 目标与安装面约定、公共 API/ABI 规则、方式 A 生命周期及线程与管线扩展预留 | 设计或实现任何引擎运行时模块、检查模块依赖方向、编写公共头文件或规划渲染与多线程扩展时 |
 | `Docs/Decisions/ADR-0001-BuildAndDependencyManagement.md` | 确定采用仓库内 ThirdParty 归档（默认源码、经评估允许特定库用官方预编译包）、Ninja Multi-Config、Catch2 v3 及统一 CMake 工程与 SDK 导出规范 | 引入或升级任何第三方库时；修改 CMake 构建、预设、目录结构、编译选项或 SDK 导出逻辑时 |
@@ -93,6 +94,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Decisions/ADR-0009-ResourceModule.md` | 确定 MJQEngine Layer 2 Resource 模块的显式 ResourceManager（Impl*）、64 位世代句柄与引用计数缓存、纯 POD 零 STL 不可变视图、槽位合并失效队列、延迟回收及内部可插拔解码器分发层（1.0 接入 stb_image v2.34 与 cgltf v1.15）方案 | 设计或实现 Resource 模块、扩展新图片/模型资产格式，以及上层 Scene/Renderer/Runtime 对接资源句柄与失效事件队列时 |
 | `Docs/Decisions/ADR-0010-SceneModule.md` | 确定 MJQEngine Layer 3 Scene 模块的显式 SceneWorld（Impl*）、64 位世代 Entity 句柄、纯数据组件稀疏集唯一存储、双向侵入式深度脏桶、零查表只读帧提取视图及 DecomposeTrs/InstantiateModel 契约（纯 C++20 零第三方库） | 设计或实现 Scene 模块，以及上层 Runtime/应用层对接实体层级、变换、相机/模型/光照组件或只读帧提取视图时 |
 | `Docs/Decisions/ADR-0011-RendererModule.md` | 确定 MJQEngine Layer 3 Renderer 模块的显式 RenderSystem（Impl*）、扁平只读帧快照 RenderSceneView、管线无关 GpuResourceCache、分频 BindGroup 前向 PBR 管线、确定性哨兵偏导切线（闭环 TD-0002）与三类目标色彩空间契约（纯 C++20 + GLSL 430 core 零第三方库） | 设计或实现 Renderer 模块、编写内置 GLSL 着色器，以及上层 Runtime/应用层对接 RenderSceneView、程序化网格、标准材质或渲染目标时 |
+| `Docs/Decisions/ADR-0012-RuntimeModule.md` | 确定 MJQEngine Layer 4 Runtime 模块的显式不透明 EngineContext（Impl*）、方式 A 托管入口 Run、预分配 SceneFrameExtractor、headless 离屏闭环与 <MJQ/Engine.h> 聚合头方案（纯 C++20 零第三方库） | 设计或实现 Runtime 模块，以及上层应用通过 <MJQ/Engine.h> 对接 EngineConfig、EngineContext、Application 与主循环时 |
 | `Docs/Environment/BuildAndRun.md` | 从零配置 MJQEngine 开发环境（VS 2022、Python .venv、IDE 格式化）、使用 CMakePresets 构建与测试、安装与 ConsumerTest 验证及外部调试入口挂载步骤 | 首次搭建开发环境、执行本地配置/编译/测试/安装、配置外部调试项目或排查常见构建问题时 |
 | `Docs/Environment/EnvironmentRequirements.md` | 定义开发、构建、测试和 CI 所需的工具与版本要求 | 配置新的开发机器时；新增或升级开发工具时；环境相关的构建或测试失败时 |
 | `Docs/Project/FeatureCapabilities.md` | 如实记录 MJQEngine 当前已验证的工程基础能力与尚未实现的 1.0 目标业务模块 | 评估当前引擎实际具备哪些功能、核对模块实现进度或避免误判已规划文档为已实现功能时 |

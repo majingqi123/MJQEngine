@@ -6,7 +6,7 @@ Status: Approved
 Owner: MJQ
 Created: 2026-12-17
 Updated: 2026-12-27
-Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011
+Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012
 ---
 
 # MJQEngine 功能实现现状
@@ -37,6 +37,6 @@ Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/Docume
 | Renderer | 前向渲染管线、相机、网格、材质、纹理、着色器管理、天空盒、基础光照 | **已实现**（2026-12-27 REQ-0012 验收通过，`ADR-0011`、`Renderer.md`） |
 | Resource | 资源加载、缓存、生命周期管理（模型/图片格式） | **已实现**（2026-12-24 REQ-0010 验收通过，`ADR-0009`、`Resource.md`） |
 | Scene | 场景、实体、组件、变换层级 | **已实现**（2026-12-25 REQ-0011 验收通过，`ADR-0010`、`Scene.md`） |
-| Runtime | 引擎初始化、主循环、应用程序入口、模块生命周期 | **未实现** |
+| Runtime | 引擎初始化、主循环、应用程序入口、模块生命周期 | **已实现**（2026-12-27 REQ-0013 验收通过，`ADR-0012`、`Runtime.md`） |
 | Debug | 性能统计、调试绘制、调试信息输出 | **已实现**（2026-12-23 REQ-0009 验收通过，`ADR-0008`、`Debug.md`） |
 | SDK | 1.0 完整 SDK 打包与天空盒项目模板 | **未实现**（仅具备最小 `MJQEngineConfig.cmake` 导出骨架） |

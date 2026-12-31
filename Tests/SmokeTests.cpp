@@ -26,9 +26,9 @@ TEST_CASE("Engine build metadata matches C++20 and linkage mode", "[core][build]
     const auto info = MJQ::Core::GetBuildInfo();
 
     REQUIRE(std::strcmp(MJQ::Core::GetEngineName(), "MJQEngine") == 0);
-    REQUIRE(std::strcmp(MJQ::Core::GetEngineVersionString(), "0.1.0") == 0);
-    REQUIRE(info.majorVersion == 0U);
-    REQUIRE(info.minorVersion == 1U);
+    REQUIRE(std::strcmp(MJQ::Core::GetEngineVersionString(), "1.0.0") == 0);
+    REQUIRE(info.majorVersion == 1U);
+    REQUIRE(info.minorVersion == 0U);
     REQUIRE(info.patchVersion == 0U);
     REQUIRE(info.cppStandard >= 202002L);
 

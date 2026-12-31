@@ -1,6 +1,6 @@
 ---
 Title: MJQEngine SDK 已知限制与常见问题排查
-Summary: 记录 MJQEngine 0.1.0 SDK 的已知限制、范围边界、常见报错排查方法及版本兼容性说明
+Summary: 记录 MJQEngine 1.0.0 SDK 的已知限制、范围边界、常见报错排查方法及版本兼容性说明
 ReadWhen: 使用 SDK 遇到编译、链接、运行时错误或需要确认当前限制时
 Status: Approved
 Owner: MJQ
@@ -9,7 +9,7 @@ Updated: 2026-12-31
 Related: QuickStart.md, ApiOverview.md, ../Project/FeatureCapabilities.md, ../Project/TechDebt.md
 ---
 
-# MJQEngine SDK 已知限制与常见问题排查（v0.1.0）
+# MJQEngine SDK 已知限制与常见问题排查（v1.0.0）
 
 ## 1. 范围与已知限制
 
@@ -20,7 +20,7 @@ Related: QuickStart.md, ApiOverview.md, ../Project/FeatureCapabilities.md, ../Pr
 - **多构型共存限制**：同一 SDK 归档支持 `Debug` 与 `Release` 共存（`Debug` 库带 `d` 后缀）；`Release` 与 `RelWithDebInfo` 均无后缀，**不能**打包进同一归档。
 - **已知技术债务**：
   - `TD-0003`：`ResourceManager::DrainEvents` 当前使用自旋锁，未来引入后台异步加载线程时再评估升级。
-- **许可证说明**：SDK 根目录 `ThirdPartyNotices.txt` 完整收录了运行时第三方库（`GLFW`、`Glad`、`stb_image`、`cgltf`）许可证；仓库根目录 `LICENSE` 暂未提供，正式对外发布前须由项目负责人补齐。
+- **许可证说明**：SDK 根目录已包含项目自身 MIT `LICENSE` 与 `ThirdPartyNotices.txt`（完整收录运行时第三方库 `GLFW`、`Glad`、`stb_image`、`cgltf` 许可证）。
 
 ## 2. 常见问题排查
 
@@ -34,6 +34,6 @@ Related: QuickStart.md, ApiOverview.md, ../Project/FeatureCapabilities.md, ../Pr
 
 ## 3. 版本兼容性
 
-- **当前 SDK 版本**：`0.1.0`（`CMakePackageConfigHelpers` 采用 `SameMajorVersion` 兼容性规则）。
+- **当前 SDK 版本**：`1.0.0`（`CMakePackageConfigHelpers` 采用 `SameMajorVersion` 兼容性规则）。
 - **平台与工具链**：Windows x64、Visual Studio 2022 17.14（MSVC `14.44`）、CMake ≥ 3.27、C++20（`CXX_EXTENSIONS OFF`）。
 - **已验证能力清单**：以 [FeatureCapabilities.md](../Project/FeatureCapabilities.md) 为准。

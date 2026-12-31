@@ -496,7 +496,10 @@ TEST_CASE("RHI.RenderPassAndReadback", "[RHI][GPU]")
         auto linePipeline = device.CreateGraphicsPipeline(lineDesc);
         REQUIRE(linePipeline.HasValue());
 
-        const float lineVertices[6] = {-1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F};
+        // Align horizontal line to OpenGL row 3 pixel center (y_win = 3.5 on an 8x8 target),
+        // which maps to readback row 4 after ReadbackTexture's top-down FlipRows,
+        // avoiding boundary tie-breaking across GPU drivers under OpenGL's diamond-exit rule.
+        const float lineVertices[6] = {-1.0F, -0.125F, 0.0F, 1.0F, -0.125F, 0.0F};
         BufferDesc vertexDesc{};
         vertexDesc.sizeBytes = sizeof(lineVertices);
         vertexDesc.usage = BufferUsage::Vertex;

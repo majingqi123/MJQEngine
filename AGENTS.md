@@ -101,6 +101,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Project/FeatureCapabilities.md` | 如实记录 MJQEngine 当前已验证的工程基础能力与尚未实现的 1.0 目标业务模块 | 评估当前引擎实际具备哪些功能、核对模块实现进度或避免误判已规划文档为已实现功能时 |
 | `Docs/Project/Glossary.md` | 统一 MJQEngine 文档中已使用的核心架构、构建、测试与 AI 研发体系术语定义及权威出处 | 撰写或阅读项目文档、确认专有名词统一叫法或新增术语时 |
 | `Docs/Project/ProjectOverview.md` | 定义项目是什么、为什么做、目标、引擎定位、交付形态、技术方向、阶段划分、完成标准和核心原则 | 首次接触项目时；评估需求或方案是否符合项目方向时；涉及阶段划分或 1.0 完成标准时 |
+| `Docs/Project/Roadmap.md` | 记录 MJQEngine 阶段 0 至 v1.0.0 已达成里程碑，以及阶段 4（v1.1 Render Graph 与现代前向渲染、v1.2 延迟渲染切换与任务/序列化、v1.3 Vulkan 与多线程、v2.0 DX12）演进规划与暂不排期边界 | 规划阶段 4 新需求、评估功能优先级或核对版本里程碑顺序时 |
 | `Docs/Project/Scope.md` | 规定引擎 1.0 做什么、不做什么、后续候选方向、对未来功能的设计约束，以及范围变更流程 | 接到新需求时；设计 Renderer 或 RHI 时；实现中发现可能需要额外功能时 |
 | `Docs/Project/TechDebt.md` | 登记 MJQEngine 已识别的技术债务、遗留风险与阶段性待复核事项 | 验收后记录遗留问题、规划重构或阶段 3 打包前复核已知待办时 |
 | `Docs/SDK/ApiOverview.md` | 说明 <MJQ/Engine.h> 聚合入口、方式 A 生命周期、错误处理约定，并导航至 8 个模块权威文档 | 使用 MJQEngine 公共 API 开发应用或检索模块职责与契约时 |

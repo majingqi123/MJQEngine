@@ -8,7 +8,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 
 **当前阶段：阶段 3（1.0 发布）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；阶段 2 已完成全部 8 个运行时模块：Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）、Layer 2 Resource（`ADR-0009`）、Layer 3 Scene（`ADR-0010`）、Layer 3 Renderer（`ADR-0011`）与 Layer 4 Runtime（`ADR-0012`，含 `Examples/SkyboxApp`）。
 
-**当前任务：REQ-0014（1.0 SDK 打包、天空盒项目模板与配套文档），级别 L（阶段 3 实施中，方案 PROP-0014 v3 / ADR-0013 已批准，L2 授权；见 `Work/Tasks/SdkPackagingAndTemplate/TaskList.md`）。**（最近完成并推送：REQ-0013 Runtime 模块设计与实现，提交 `f07b194`。）
+**当前任务：等待负责人提出下一个需求。**（最近完成：REQ-0014 1.0 SDK 打包、天空盒项目模板与配套文档，级别 L，已于 2026-12-31 验收通过，`ADR-0013` 已批准，`TD-0001` 已闭环，交付记录见 `Work/Deliveries/SdkPackagingAndTemplate/`。）
 
 ## 2. 开始任何任务前
 

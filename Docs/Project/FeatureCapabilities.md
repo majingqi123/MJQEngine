@@ -5,8 +5,8 @@ ReadWhen: 评估当前引擎实际具备哪些功能、核对模块实现进度�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-27
-Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012
+Updated: 2026-12-31
+Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0013
 ---
 
 # MJQEngine 功能实现现状
@@ -39,4 +39,4 @@ Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/Docume
 | Scene | 场景、实体、组件、变换层级 | **已实现**（2026-12-25 REQ-0011 验收通过，`ADR-0010`、`Scene.md`） |
 | Runtime | 引擎初始化、主循环、应用程序入口、模块生命周期 | **已实现**（2026-12-27 REQ-0013 验收通过，`ADR-0012`、`Runtime.md`） |
 | Debug | 性能统计、调试绘制、调试信息输出 | **已实现**（2026-12-23 REQ-0009 验收通过，`ADR-0008`、`Debug.md`） |
-| SDK | 1.0 完整 SDK 打包与天空盒项目模板 | **未实现**（仅具备最小 `MJQEngineConfig.cmake` 导出骨架） |
+| SDK | 1.0 完整 SDK 打包与天空盒项目模板 | **已实现**（2026-12-31 REQ-0014 验收通过，`ADR-0013`，已交付静态/共享双形态 SDK 打包、`SkyboxTemplate` 与 `Docs/SDK/`） |

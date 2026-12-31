@@ -31,7 +31,7 @@ Related: QuickStart.md, KnownLimitations.md, ../Project/FeatureCapabilities.md, 
 2. `OnUpdate(EngineContext&, float deltaSeconds)`：读取输入（`context.GetInput()`）、更新场景或提交调试绘制（`context.GetDebugContext()`）；调用 `context.RequestExit(code)` 请求退出。
 3. `OnShutdown(EngineContext&)`：清理应用自身状态。
 
-最小可运行示例见 SDK 内的 `templates/SkyboxTemplate/Main.cpp`（仓库对应 `Templates/SkyboxTemplate/Main.cpp`）。
+最小可运行示例见 SDK 内的 `templates/SkyboxTemplate/UserApp.cpp`（固定引导入口见 `Main.cpp`，仓库对应 `Templates/SkyboxTemplate/`）。
 
 ## 3. 模块文档导航
 

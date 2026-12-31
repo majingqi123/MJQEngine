@@ -2,10 +2,20 @@ cmake_minimum_required(VERSION 3.27)
 
 project(SkyboxTemplate LANGUAGES CXX)
 
+# When opened directly inside an unpacked SDK (<sdk>/templates/SkyboxTemplate),
+# fall back to the enclosing SDK root if neither MJQEngine_DIR nor CMAKE_PREFIX_PATH is set.
+get_filename_component(_mjq_bundled_sdk_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+if(NOT MJQEngine_DIR AND NOT CMAKE_PREFIX_PATH
+   AND EXISTS "${_mjq_bundled_sdk_root}/lib/cmake/MJQEngine/MJQEngineConfig.cmake")
+    list(APPEND CMAKE_PREFIX_PATH "${_mjq_bundled_sdk_root}")
+endif()
+
 find_package(MJQEngine REQUIRED)
 
 add_executable(SkyboxTemplate
     Main.cpp
+    UserApp.h
+    UserApp.cpp
 )
 
 set_target_properties(SkyboxTemplate PROPERTIES

@@ -2,6 +2,12 @@
 
 独立于 MJQEngine 源码树的天空盒项目模板，仅通过 `find_package(MJQEngine REQUIRED)` 链接 `MJQ::Engine`。运行后显示纯色蓝天天空盒、地面调试网格与世界坐标轴，按 `ESC` 退出。
 
+## 文件结构
+
+- `Main.cpp`：**固定引导入口**（任何项目通常无需修改）：负责解析可执行文件旁的 `Shaders/`、填充默认 `EngineConfig`（`1280×720`、默认标题等），调用 `app.Configure(config)` 后启动 `MJQ::Runtime::Run(config, app)`。
+- `UserApp.h` / `UserApp.cpp`：**用户代码入口**：在 `Configure(config)` 中按需覆盖窗口标题、尺寸等默认设置；在 `OnInitialize` / `OnUpdate` / `OnShutdown` 中实现自己的场景、模型加载、输入与动画逻辑。
+- `CMakeLists.txt`：新增 `.cpp` 源文件时加入 `add_executable(SkyboxTemplate ...)` 即可。
+
 ## 环境要求
 
 - Windows x64（OpenGL 4.3+ 驱动）
@@ -11,6 +17,8 @@
 - **不可混用**：静态 SDK 与共享（DLL）SDK 须分开解压至独立目录，不要覆盖在同一前缀下
 
 ## 配置、编译与运行
+
+> **开箱即用**：若解压 SDK 后直接用 Visual Studio 打开 `<SDK>/templates/SkyboxTemplate/`，无需手动设置 `CMAKE_PREFIX_PATH`，CMake 会自动回退到上两级的 SDK 根目录，打开后直接按 **F5** 即可编译运行。若将模板目录拷贝到 SDK 外部，则需手动传入 `CMAKE_PREFIX_PATH`（或在 VS 的 `CMakeSettings.json` 中设置）。
 
 请在 **Developer PowerShell for VS 2022**（或已执行 `vcvars64.bat` 的终端）中执行：
 

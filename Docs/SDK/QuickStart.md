@@ -28,10 +28,12 @@ Related: ApiOverview.md, KnownLimitations.md, ../Project/FeatureCapabilities.md,
 ## 2. 从模板创建新项目
 
 1. 将下载或打包生成的 `.zip` 解压到不含冲突的独立目录，例如 `C:\SDK\MJQEngine-SDK-0.1.0-windows-x64-static`。
-2. 复制 SDK 内的模板目录 `templates/SkyboxTemplate/`（仓库内对应路径为 `Templates/SkyboxTemplate/`）到你的工作目录，例如 `C:\Projects\MySkyboxApp`。
+   - **快捷体验**：直接用 Visual Studio 打开解压目录内的 `templates/SkyboxTemplate/` 时，模板会自动定位上两级的 SDK 根目录，**无需手动设置 `CMAKE_PREFIX_PATH`** 即可按 **F5** 运行。
+2. 若要创建自己的独立工程，复制 SDK 内的模板目录 `templates/SkyboxTemplate/`（仓库内对应路径为 `Templates/SkyboxTemplate/`）到你的工作目录，例如 `C:\Projects\MySkyboxApp`。拷贝到 SDK 外部后需手动指定 `CMAKE_PREFIX_PATH`（命令行或 VS `CMakeSettings.json`）。
 3. 模板目录包含：
    - `CMakeLists.txt`：仅通过 `find_package(MJQEngine REQUIRED)` 链接 `MJQ::Engine`；
-   - `Main.cpp`：实现纯色天空盒、地面网格、世界坐标轴与 `ESC` 退出；
+   - `Main.cpp`：固定引导入口（解析默认 `Shaders/`、设置默认窗口配置、调用 `app.Configure(config)` 并启动引擎），开发时通常无需修改；
+   - `UserApp.h` / `UserApp.cpp`：用户应用代码（自定义窗口配置与纯色天空盒、地面网格、世界坐标轴、`ESC` 退出逻辑）；
    - `README.md`：模板使用与资源根目录解析说明。
 
 ## 3. 配置、编译与运行
@@ -53,7 +55,7 @@ C:\Projects\MySkyboxApp\build\SkyboxTemplate.exe
 
 ## 4. 自动部署说明
 
-- `CMake/MJQEngineConfig.cmake` 导出了可重定位变量 `MJQEngine_DATA_DIR`、`MJQEngine_SHADERS_DIR` 与 `MJQEngine_IS_SHARED`。
+- `MJQEngineConfig.cmake`（位于 `lib/cmake/MJQEngine/`）导出了可重定位变量 `MJQEngine_DATA_DIR`、`MJQEngine_SHADERS_DIR` 与 `MJQEngine_IS_SHARED`。
 - 模板 `CMakeLists.txt` 通过 `POST_BUILD` 自动将 `Shaders/` 拷贝至可执行文件同目录。
 - 使用共享 DLL SDK 时，模板还会自动拷贝 `MJQEngine.dll`（或 `MJQEngined.dll`）至可执行文件同目录，**无需手动修改 `PATH`**。
 - 模板 `Main.cpp` 优先读取可执行文件目录下的 `Shaders/`，因此无论双击 `.exe` 还是从 IDE 调试器启动均可正常加载内置着色器。

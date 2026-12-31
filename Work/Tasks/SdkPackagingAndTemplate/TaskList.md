@@ -5,7 +5,7 @@ ReadWhen: 实施 REQ-0014 时；中断后恢复工作时
 Status: Active
 Owner: MJQ
 Created: 2026-12-27
-Updated: 2026-12-27
+Updated: 2026-12-31
 Related: REQ-0014, PROP-0014, ADR-0013
 ---
 
@@ -23,7 +23,7 @@ Related: REQ-0014, PROP-0014, ADR-0013
 | T04 | 创建 `Docs/SDK/` 配套文档 | 无 | Done |
 | T05 | 同步已批准文档与门禁脚本 | T02, T04 | Done |
 | T06 | 执行打包隔离验证与全量自动化门禁 | T03, T05 | Done |
-| T07 | 阶段 4 独立代码审查与阶段 5 交付 | T06 | Todo |
+| T07 | 阶段 4 独立代码审查与阶段 5 交付 | T06 | Done |
 
 ## 任务详情
 

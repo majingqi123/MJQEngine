@@ -5,8 +5,8 @@ ReadWhen: 首次接触项目时；评估需求或方案是否符合项目方向�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-09
-Related: Scope.md
+Updated: 2026-12-31
+Related: Scope.md, Roadmap.md
 ---
 
 # MJQEngine 项目总纲
@@ -89,7 +89,7 @@ MJQEngine 是一个从零开发的**通用实时 3D 引擎运行时（Runtime）
 - 阶段 3 将这些内容整理为 SDK 配套资料，并用 AI 示例应用进行验证。
 - 此后随功能扩展持续积累和修订。
 
-详细里程碑见 `Roadmap.md`（待编写）。
+详细里程碑见 [Roadmap.md](Roadmap.md)。
 
 ## 8. 完成标准
 
@@ -119,3 +119,4 @@ MJQEngine 是一个从零开发的**通用实时 3D 引擎运行时（Runtime）
 |---|---|
 | 2026-12-09 | 初版批准。AI 完成基础示例应用作为 1.0 必要条件；阶段 3 为 1.0 发布，阶段 4 功能扩展待定；API 文档与知识库贯穿全程。 |
 | 2026-12-09 | 更新阶段 0 完成标志中的已批准顶层文档清单。 |
+| 2026-12-31 | [Roadmap.md](Roadmap.md) 获批，更新第 7 节链接并移除“待编写”标注。 |

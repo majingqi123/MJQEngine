@@ -5,11 +5,11 @@ ReadWhen: 使用 MJQEngine 公共 API 开发应用或检索模块职责与契约
 Status: Approved
 Owner: MJQ
 Created: 2026-12-27
-Updated: 2026-12-27
+Updated: 2026-12-31
 Related: QuickStart.md, KnownLimitations.md, ../Project/FeatureCapabilities.md, ../Architecture/Modules/Runtime.md
 ---
 
-# MJQEngine SDK API 总览与契约导航（v0.1.0）
+# MJQEngine SDK API 总览与契约导航（v1.0.0）
 
 > 1.0 SDK 不引入 Doxygen CLI 生成 HTML，公共头文件内保留完整英文 Doxygen 注释作为唯一 API 签名源。本文档汇总核心接入契约，并导航至 8 份已批准模块文档。
 

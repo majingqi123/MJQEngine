@@ -1,17 +1,17 @@
 ---
 Title: MJQEngine SDK 快速入门
-Summary: 指导从解压 MJQEngine 0.1.0 SDK 到配置、编译并运行 SkyboxTemplate 的完整步骤
+Summary: 指导从解压 MJQEngine 1.0.0 SDK 到配置、编译并运行 SkyboxTemplate 的完整步骤
 ReadWhen: 首次使用 MJQEngine SDK 创建或构建应用程序时
 Status: Approved
 Owner: MJQ
 Created: 2026-12-27
-Updated: 2026-12-27
+Updated: 2026-12-31
 Related: ApiOverview.md, KnownLimitations.md, ../Project/FeatureCapabilities.md, ../Decisions/ADR-0013-SdkPackagingAndTemplate.md
 ---
 
-# MJQEngine SDK 快速入门（v0.1.0）
+# MJQEngine SDK 快速入门（v1.0.0）
 
-> 本文档面向使用 MJQEngine 二进制 SDK 的应用开发者与 AI 代理。当前 SDK 实际版本为 `0.1.0`（对应仓库 `CMakeLists.txt` 的 `PROJECT_VERSION`）。
+> 本文档面向使用 MJQEngine 二进制 SDK 的应用开发者与 AI 代理。当前 SDK 版本为 `1.0.0`（对应仓库 `CMakeLists.txt` 的 `PROJECT_VERSION`）。
 
 ## 1. 环境要求
 
@@ -23,11 +23,11 @@ Related: ApiOverview.md, KnownLimitations.md, ../Project/FeatureCapabilities.md,
 | 图形驱动 | 支持 OpenGL 4.3+ Core Profile 的显卡与驱动 |
 | MSVC 运行库 | `MultiThreaded$<$<CONFIG:Debug>:Debug>DLL`（Debug 为 `/MDd`，Release 为 `/MD`） |
 
-**注意**：静态 SDK（`MJQEngine-SDK-0.1.0-windows-x64-static.zip`）与共享 DLL SDK（`MJQEngine-SDK-0.1.0-windows-x64-shared.zip`）**不可混用**，请分别解压到独立目录。
+**注意**：静态 SDK（`MJQEngine-SDK-1.0.0-windows-x64-static.zip`）与共享 DLL SDK（`MJQEngine-SDK-1.0.0-windows-x64-shared.zip`）**不可混用**，请分别解压到独立目录。
 
 ## 2. 从模板创建新项目
 
-1. 将下载或打包生成的 `.zip` 解压到不含冲突的独立目录，例如 `C:\SDK\MJQEngine-SDK-0.1.0-windows-x64-static`。
+1. 将下载或打包生成的 `.zip` 解压到不含冲突的独立目录，例如 `C:\SDK\MJQEngine-SDK-1.0.0-windows-x64-static`。
    - **快捷体验**：直接用 Visual Studio 打开解压目录内的 `templates/SkyboxTemplate/` 时，模板会自动定位上两级的 SDK 根目录，**无需手动设置 `CMAKE_PREFIX_PATH`** 即可按 **F5** 运行。
 2. 若要创建自己的独立工程，复制 SDK 内的模板目录 `templates/SkyboxTemplate/`（仓库内对应路径为 `Templates/SkyboxTemplate/`）到你的工作目录，例如 `C:\Projects\MySkyboxApp`。拷贝到 SDK 外部后需手动指定 `CMAKE_PREFIX_PATH`（命令行或 VS `CMakeSettings.json`）。
 3. 模板目录包含：
@@ -44,7 +44,7 @@ Related: ApiOverview.md, KnownLimitations.md, ../Project/FeatureCapabilities.md,
 # 配置 Release（如需 Debug 请将 Release 改为 Debug）
 cmake -S C:\Projects\MySkyboxApp -B C:\Projects\MySkyboxApp\build -G Ninja `
   -DCMAKE_BUILD_TYPE=Release `
-  -DCMAKE_PREFIX_PATH="C:/SDK/MJQEngine-SDK-0.1.0-windows-x64-static"
+  -DCMAKE_PREFIX_PATH="C:/SDK/MJQEngine-SDK-1.0.0-windows-x64-static"
 
 # 编译
 cmake --build C:\Projects\MySkyboxApp\build
@@ -75,4 +75,4 @@ set_target_properties(MyApp PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(MyApp PRIVATE MJQ::Engine)
 ```
 
-> 不要直接链接静态 SDK 内部传递闭包目标（如 `MJQ::Core`、`MJQ::Platform` 等）。更多契约说明见 [ApiOverview.md](ApiOverview.md)。
+> 不要直接链接静态 SDK 内部传递闭包目标（如 `MJQ::Core`、`MJQ::Platform` 等）。链接 `MJQ::Engine` 会自动向 MSVC 消费者传播 `/Zc:preprocessor`（以支撑公共日志宏 `MJQ_LOG_*` 中的 `__VA_OPT__`）。更多契约说明见 [ApiOverview.md](ApiOverview.md)。

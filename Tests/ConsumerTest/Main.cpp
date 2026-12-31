@@ -43,6 +43,10 @@ int main()
         return 2;
     }
 
+    MJQ::Core::Logger consumerLogger;
+    MJQ_LOG_INFO(&consumerLogger, "ConsumerTest", "Logger macro check");
+    MJQ_LOG_INFO(&consumerLogger, "ConsumerTest", "Version {}", MJQ::Core::GetEngineVersionString());
+
     const std::uint64_t ts = MJQ::Platform::Clock::GetMonotonicNanoseconds();
     if (ts == 0U)
     {

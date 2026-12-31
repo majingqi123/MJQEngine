@@ -5,7 +5,7 @@
 ## 文件结构
 
 - `Main.cpp`：**固定引导入口**（任何项目通常无需修改）：负责解析可执行文件旁的 `Shaders/`、填充默认 `EngineConfig`（`1280×720`、默认标题等），调用 `app.Configure(config)` 后启动 `MJQ::Runtime::Run(config, app)`。
-- `UserApp.h` / `UserApp.cpp`：**用户代码入口**：在 `Configure(config)` 中按需覆盖窗口标题、尺寸等默认设置；在 `OnInitialize` / `OnUpdate` / `OnShutdown` 中实现自己的场景、模型加载、输入与动画逻辑。
+- `UserApp.h` / `UserApp.cpp`：**用户代码入口**：在 `Configure(config)` 中按需覆盖窗口标题、尺寸、`config.submitSceneDebugDraw` 等任意 `EngineConfig` 默认设置；在 `OnInitialize` / `OnUpdate` / `OnShutdown` 中实现自己的场景、模型加载、输入与动画逻辑。
 - `CMakeLists.txt`：新增 `.cpp` 源文件时加入 `add_executable(SkyboxTemplate ...)` 即可。
 
 ## 环境要求
@@ -23,10 +23,10 @@
 请在 **Developer PowerShell for VS 2022**（或已执行 `vcvars64.bat` 的终端）中执行：
 
 ```powershell
-# 假设已将 MJQEngine SDK 解压到 C:\SDK\MJQEngine-SDK-0.1.0-windows-x64-static
+# 假设已将 MJQEngine SDK 解压到 C:\SDK\MJQEngine-SDK-1.0.0-windows-x64-static
 cmake -S . -B build -G Ninja `
   -DCMAKE_BUILD_TYPE=Release `
-  -DCMAKE_PREFIX_PATH="C:/SDK/MJQEngine-SDK-0.1.0-windows-x64-static"
+  -DCMAKE_PREFIX_PATH="C:/SDK/MJQEngine-SDK-1.0.0-windows-x64-static"
 cmake --build build
 .\build\SkyboxTemplate.exe
 ```

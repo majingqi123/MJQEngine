@@ -6,9 +6,9 @@
 
 MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMake，Windows 优先，不含编辑器），同时用于建设一套“人做决策、AI 做调研与执行”的研发体系。详见 `Docs/Project/ProjectOverview.md`。
 
-**当前阶段：阶段 3（1.0 发布）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；阶段 2 已完成全部 8 个运行时模块：Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）、Layer 2 Resource（`ADR-0009`）、Layer 3 Scene（`ADR-0010`）、Layer 3 Renderer（`ADR-0011`）与 Layer 4 Runtime（`ADR-0012`，含 `Examples/SkyboxApp`）。
+**当前阶段：阶段 3（1.0 发布 — `v1.0.0` 发布收口）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；阶段 2 已完成全部 8 个运行时模块：Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）、Layer 2 Resource（`ADR-0009`）、Layer 3 Scene（`ADR-0010`）、Layer 3 Renderer（`ADR-0011`）与 Layer 4 Runtime（`ADR-0012`，含 `Examples/SkyboxApp`）。`REQ-0014`（`ADR-0013`）、`TD-0004` 与 1.0 完成标准全部 5 项（含 AI 零源码依赖示例应用验证）均已达成。
 
-**当前任务：等待负责人提出下一个需求。**（最近完成：REQ-0014 1.0 SDK 打包、天空盒项目模板与配套文档，级别 L，已于 2026-12-31 验收通过，`ADR-0013` 已批准，`TD-0001` 已闭环，交付记录见 `Work/Deliveries/SdkPackagingAndTemplate/`。）
+**当前任务：等待负责人提出下一个需求。**（最近完成：MJQEngine `v1.0.0` 发布收口 — 补齐 MIT `LICENSE`、导出 MSVC `/Zc:preprocessor`、升版 `1.0.0` 并归档 `AiValidationReport.md`。）
 
 ## 2. 开始任何任务前
 
@@ -104,8 +104,8 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Project/Scope.md` | 规定引擎 1.0 做什么、不做什么、后续候选方向、对未来功能的设计约束，以及范围变更流程 | 接到新需求时；设计 Renderer 或 RHI 时；实现中发现可能需要额外功能时 |
 | `Docs/Project/TechDebt.md` | 登记 MJQEngine 已识别的技术债务、遗留风险与阶段性待复核事项 | 验收后记录遗留问题、规划重构或阶段 3 打包前复核已知待办时 |
 | `Docs/SDK/ApiOverview.md` | 说明 <MJQ/Engine.h> 聚合入口、方式 A 生命周期、错误处理约定，并导航至 8 个模块权威文档 | 使用 MJQEngine 公共 API 开发应用或检索模块职责与契约时 |
-| `Docs/SDK/KnownLimitations.md` | 记录 MJQEngine 0.1.0 SDK 的已知限制、范围边界、常见报错排查方法及版本兼容性说明 | 使用 SDK 遇到编译、链接、运行时错误或需要确认当前限制时 |
-| `Docs/SDK/QuickStart.md` | 指导从解压 MJQEngine 0.1.0 SDK 到配置、编译并运行 SkyboxTemplate 的完整步骤 | 首次使用 MJQEngine SDK 创建或构建应用程序时 |
+| `Docs/SDK/KnownLimitations.md` | 记录 MJQEngine 1.0.0 SDK 的已知限制、范围边界、常见报错排查方法及版本兼容性说明 | 使用 SDK 遇到编译、链接、运行时错误或需要确认当前限制时 |
+| `Docs/SDK/QuickStart.md` | 指导从解压 MJQEngine 1.0.0 SDK 到配置、编译并运行 SkyboxTemplate 的完整步骤 | 首次使用 MJQEngine SDK 创建或构建应用程序时 |
 | `Docs/Standards/CodingStandards.md` | 规定 MJQEngine 的 C++20 排版格式、头文件组织、语言特性边界、异常与 RTTI 契约（E1）、动态 ABI 约束、Doxygen 注释及自动检查规则 | 编写、修改或审查任何 C++ 源码、头文件、测试或示例代码时 |
 | `Docs/Standards/DocumentationRules.md` | 规定所有文档的分类、目录、命名、元数据、状态、变更控制、更新机制，以及知识库的建设规则 | 新建、修改或归档任何文档时；判断某份文档是否具有约束力时；引用知识库内容时 |
 | `Docs/Standards/GitWorkflow.md` | 规定 MJQEngine 的分支使用、英文提交信息、合并提交策略、L3 提交推送权限及与 GitHub Actions ci-gate 门禁的配合规则 | 准备创建分支、编写提交信息、发起 Pull Request 或配置分支保护时 |

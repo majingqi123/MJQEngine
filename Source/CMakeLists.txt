@@ -447,6 +447,7 @@ if(MJQ_BUILD_SHARED)
         VISIBILITY_INLINES_HIDDEN ON
     )
     target_compile_features(MJQEngine PUBLIC cxx_std_20)
+    target_compile_options(MJQEngine PUBLIC $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:MSVC>>:/Zc:preprocessor>)
     target_include_directories(MJQEngine
         PUBLIC
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Core/Include>"
@@ -501,6 +502,7 @@ else()
         CXX_EXTENSIONS OFF
     )
     target_compile_features(MJQCore PUBLIC cxx_std_20)
+    target_compile_options(MJQCore PUBLIC $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:MSVC>>:/Zc:preprocessor>)
     target_compile_definitions(MJQCore PUBLIC MJQENGINE_STATIC_DEFINE)
     target_include_directories(MJQCore
         PUBLIC

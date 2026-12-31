@@ -1,13 +1,35 @@
-#include <MJQ/Core/BuildInfo.h>
-#include <MJQ/Debug/Debug.h>
-#include <MJQ/Platform/Platform.h>
-#include <MJQ/RHI/RHI.h>
-#include <MJQ/Resource/Resource.h>
-#include <MJQ/Scene/Scene.h>
+#include <MJQ/Engine.h>
 
 #include <cstring>
 #include <iostream>
 #include <string_view>
+
+namespace
+{
+class ConsumerRuntimeApp final : public MJQ::Runtime::Application
+{
+public:
+    bool initCalled = false;
+    bool updateCalled = false;
+    bool shutdownCalled = false;
+
+    [[nodiscard]] MJQ::Core::Result<void> OnInitialize(MJQ::Runtime::EngineContext& context) noexcept override
+    {
+        initCalled = context.IsHeadless() && context.GetOffscreenColorTexture().IsValid();
+        return MJQ::Core::Result<void>::Ok();
+    }
+
+    void OnUpdate(MJQ::Runtime::EngineContext& /*context*/, float /*deltaSeconds*/) noexcept override
+    {
+        updateCalled = true;
+    }
+
+    void OnShutdown(MJQ::Runtime::EngineContext& /*context*/) noexcept override
+    {
+        shutdownCalled = true;
+    }
+};
+} // namespace
 
 int main()
 {
@@ -119,6 +141,40 @@ int main()
     if (cameras.count != 1U || cameras.data[0].worldPosition.x != 1.0F)
     {
         return 19;
+    }
+
+    // Release standalone PlatformSystem before calling Runtime::Run (GLFW single-instance guard).
+    winResult.Value() = MJQ::Platform::Window{};
+    system = MJQ::Platform::PlatformSystem{};
+
+#ifndef MJQ_CONSUMER_ASSET_ROOT
+#define MJQ_CONSUMER_ASSET_ROOT "."
+#endif
+
+    MJQ::Runtime::EngineConfig config{};
+    config.window.width = 64U;
+    config.window.height = 64U;
+    config.headless = true;
+    config.enableConsoleLog = false;
+    config.maxFrames = 2U;
+    config.resource.assetRoot = MJQ_CONSUMER_ASSET_ROOT;
+
+    ConsumerRuntimeApp app;
+    const auto runResult = MJQ::Runtime::Run(config, app);
+    if (runResult.HasError())
+    {
+        const MJQ::Core::ErrorCode code = runResult.GetError().code;
+        if (code == MJQ::RHI::ToErrorCode(MJQ::RHI::RhiError::ContextCreationFailed) ||
+            code == MJQ::RHI::ToErrorCode(MJQ::RHI::RhiError::UnsupportedVersion))
+        {
+            std::cout << "ConsumerTest SKIP | OpenGL 4.3 device unavailable\n";
+            return 0;
+        }
+        return 20;
+    }
+    if (runResult.Value() != 0 || !app.initCalled || !app.updateCalled || !app.shutdownCalled)
+    {
+        return 21;
     }
 
     std::cout << "ConsumerTest OK | Shared=" << (info.isSharedBuild ? "ON" : "OFF") << '\n';

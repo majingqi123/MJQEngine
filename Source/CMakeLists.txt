@@ -146,6 +146,41 @@ set(_mjq_scene_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/Scene/Src/SceneWorld.cpp"
 )
 
+set(_mjq_renderer_headers
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include/MJQ/Renderer/Material.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include/MJQ/Renderer/Renderer.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include/MJQ/Renderer/RendererError.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include/MJQ/Renderer/RendererHandles.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include/MJQ/Renderer/RendererTypes.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include/MJQ/Renderer/RenderSceneView.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include/MJQ/Renderer/RenderSystem.h"
+)
+
+set(_mjq_renderer_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/ForwardPipeline.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/GpuResourceCache.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RendererError.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RendererInternal.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RenderSystem.cpp"
+)
+
+set(_mjq_runtime_headers
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Include/MJQ/Engine.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Include/MJQ/Runtime/Application.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Include/MJQ/Runtime/EngineContext.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Include/MJQ/Runtime/Runtime.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Include/MJQ/Runtime/RuntimeError.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Include/MJQ/Runtime/RuntimeTypes.h"
+)
+
+set(_mjq_runtime_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Src/EngineContext.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Src/Runtime.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Src/RuntimeError.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Src/RuntimeInternal.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Src/SceneFrameExtractor.cpp"
+)
+
 find_package(Threads REQUIRED)
 
 set(_mjq_generated_include_dir "${PROJECT_BINARY_DIR}/GeneratedInclude")
@@ -329,6 +364,71 @@ if(MJQ_BUILD_SHARED)
             "$<BUILD_INTERFACE:MJQBuildOptions>"
     )
 
+    add_library(MJQRenderer OBJECT
+        ${_mjq_renderer_headers}
+        ${_mjq_renderer_sources}
+    )
+    set_target_properties(MJQRenderer PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        CXX_EXTENSIONS OFF
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+    )
+    target_compile_definitions(MJQRenderer PRIVATE MJQ_ENGINE_EXPORTS)
+    target_compile_features(MJQRenderer PUBLIC cxx_std_20)
+    target_include_directories(MJQRenderer
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQRenderer PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src"
+    )
+    target_link_libraries(MJQRenderer
+        PUBLIC
+            MJQCore
+            MJQRHI
+            MJQResource
+            MJQDebug
+        PRIVATE
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+    )
+
+    add_library(MJQRuntime OBJECT
+        ${_mjq_runtime_headers}
+        ${_mjq_runtime_sources}
+    )
+    set_target_properties(MJQRuntime PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        CXX_EXTENSIONS OFF
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON
+    )
+    target_compile_definitions(MJQRuntime PRIVATE MJQ_ENGINE_EXPORTS)
+    target_compile_features(MJQRuntime PUBLIC cxx_std_20)
+    target_include_directories(MJQRuntime
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQRuntime PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Src"
+    )
+    target_link_libraries(MJQRuntime
+        PUBLIC
+            MJQCore
+            MJQPlatform
+            MJQRHI
+            MJQDebug
+            MJQResource
+            MJQScene
+            MJQRenderer
+        PRIVATE
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+    )
+
     add_library(MJQEngine SHARED
         $<TARGET_OBJECTS:glfw>
         $<TARGET_OBJECTS:glad>
@@ -336,6 +436,8 @@ if(MJQ_BUILD_SHARED)
         $<TARGET_OBJECTS:MJQDebug>
         $<TARGET_OBJECTS:MJQResource>
         $<TARGET_OBJECTS:MJQScene>
+        $<TARGET_OBJECTS:MJQRenderer>
+        $<TARGET_OBJECTS:MJQRuntime>
     )
     set_target_properties(MJQEngine PROPERTIES
         EXPORT_NAME Engine
@@ -353,6 +455,8 @@ if(MJQ_BUILD_SHARED)
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Debug/Include>"
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Resource/Include>"
             "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Scene/Include>"
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include>"
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Include>"
             "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
             "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
     )
@@ -364,6 +468,8 @@ if(MJQ_BUILD_SHARED)
             "$<BUILD_INTERFACE:MJQDebug>"
             "$<BUILD_INTERFACE:MJQResource>"
             "$<BUILD_INTERFACE:MJQScene>"
+            "$<BUILD_INTERFACE:MJQRenderer>"
+            "$<BUILD_INTERFACE:MJQRuntime>"
             "$<BUILD_INTERFACE:MJQBuildOptions>"
             Threads::Threads
             $<$<BOOL:${WIN32}>:user32;gdi32;shell32;opengl32>
@@ -382,6 +488,8 @@ if(MJQ_BUILD_SHARED)
     add_library(MJQ::Debug ALIAS MJQDebug)
     add_library(MJQ::Resource ALIAS MJQResource)
     add_library(MJQ::Scene ALIAS MJQScene)
+    add_library(MJQ::Renderer ALIAS MJQRenderer)
+    add_library(MJQ::Runtime ALIAS MJQRuntime)
     add_library(MJQ::Engine ALIAS MJQEngine)
 else()
     add_library(MJQCore STATIC
@@ -549,6 +657,65 @@ else()
             "$<BUILD_INTERFACE:MJQBuildOptions>"
     )
 
+    add_library(MJQRenderer STATIC
+        ${_mjq_renderer_headers}
+        ${_mjq_renderer_sources}
+    )
+    set_target_properties(MJQRenderer PROPERTIES
+        EXPORT_NAME Renderer
+        CXX_EXTENSIONS OFF
+    )
+    target_compile_features(MJQRenderer PUBLIC cxx_std_20)
+    target_include_directories(MJQRenderer
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQRenderer PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src"
+    )
+    target_link_libraries(MJQRenderer
+        PUBLIC
+            MJQCore
+            MJQRHI
+            MJQResource
+            MJQDebug
+        PRIVATE
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+    )
+
+    add_library(MJQRuntime STATIC
+        ${_mjq_runtime_headers}
+        ${_mjq_runtime_sources}
+    )
+    set_target_properties(MJQRuntime PROPERTIES
+        EXPORT_NAME Runtime
+        CXX_EXTENSIONS OFF
+    )
+    target_compile_features(MJQRuntime PUBLIC cxx_std_20)
+    target_include_directories(MJQRuntime
+        PUBLIC
+            "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Include>"
+            "$<BUILD_INTERFACE:${_mjq_generated_include_dir}>"
+            "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    )
+    target_include_directories(MJQRuntime PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/Runtime/Src"
+    )
+    target_link_libraries(MJQRuntime
+        PUBLIC
+            MJQCore
+            MJQPlatform
+            MJQRHI
+            MJQDebug
+            MJQResource
+            MJQScene
+            MJQRenderer
+        PRIVATE
+            "$<BUILD_INTERFACE:MJQBuildOptions>"
+    )
+
     generate_export_header(MJQCore
         BASE_NAME MJQ_ENGINE
         EXPORT_MACRO_NAME MJQ_ENGINE_API
@@ -560,7 +727,7 @@ else()
     set_target_properties(MJQEngine PROPERTIES
         EXPORT_NAME Engine
     )
-    target_link_libraries(MJQEngine INTERFACE MJQCore MJQPlatform MJQRHI MJQDebug MJQResource MJQScene)
+    target_link_libraries(MJQEngine INTERFACE MJQCore MJQPlatform MJQRHI MJQDebug MJQResource MJQScene MJQRenderer MJQRuntime)
 
     add_library(MJQ::Core ALIAS MJQCore)
     add_library(MJQ::Platform ALIAS MJQPlatform)
@@ -568,5 +735,7 @@ else()
     add_library(MJQ::Debug ALIAS MJQDebug)
     add_library(MJQ::Resource ALIAS MJQResource)
     add_library(MJQ::Scene ALIAS MJQScene)
+    add_library(MJQ::Renderer ALIAS MJQRenderer)
+    add_library(MJQ::Runtime ALIAS MJQRuntime)
     add_library(MJQ::Engine ALIAS MJQEngine)
 endif()

@@ -8,10 +8,17 @@ function(mjq_configure_package_install)
     include(CMakePackageConfigHelpers)
 
     set(_mjq_install_cmakedir "${CMAKE_INSTALL_LIBDIR}/cmake/MJQEngine")
+    set(_mjq_install_datadir "${CMAKE_INSTALL_DATADIR}/MJQEngine")
+    set(_mjq_install_shadersdir "${CMAKE_INSTALL_DATADIR}/MJQEngine/Shaders")
+    if(MJQ_BUILD_SHARED)
+        set(MJQ_CONFIG_IS_SHARED "ON")
+    else()
+        set(MJQ_CONFIG_IS_SHARED "OFF")
+    endif()
 
     set(_mjq_export_targets MJQEngine)
     if(NOT MJQ_BUILD_SHARED)
-        list(APPEND _mjq_export_targets MJQCore MJQPlatform MJQRHI MJQDebug MJQResource MJQScene)
+        list(APPEND _mjq_export_targets MJQCore MJQPlatform MJQRHI MJQDebug MJQResource MJQScene MJQRenderer MJQRuntime)
     endif()
 
     install(
@@ -59,6 +66,18 @@ function(mjq_configure_package_install)
     )
 
     install(
+        DIRECTORY "${PROJECT_SOURCE_DIR}/Source/Renderer/Include/"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+        FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
+    )
+
+    install(
+        DIRECTORY "${PROJECT_SOURCE_DIR}/Source/Runtime/Include/"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+        FILES_MATCHING PATTERN "*.hpp" PATTERN "*.h"
+    )
+
+    install(
         FILES "${PROJECT_BINARY_DIR}/GeneratedInclude/MJQ/EngineExport.h"
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/MJQ"
     )
@@ -96,6 +115,7 @@ function(mjq_configure_package_install)
         "${PROJECT_SOURCE_DIR}/CMake/MJQEngineConfig.cmake.in"
         "${CMAKE_CURRENT_BINARY_DIR}/MJQEngineConfig.cmake"
         INSTALL_DESTINATION "${_mjq_install_cmakedir}"
+        PATH_VARS _mjq_install_datadir _mjq_install_shadersdir
     )
 
     install(

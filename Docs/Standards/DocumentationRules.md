@@ -5,7 +5,7 @@ ReadWhen: 新建、修改或归档任何文档时；判断某份文档是否具�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-09
-Updated: 2026-12-16
+Updated: 2026-12-27
 Related: ../Project/ProjectOverview.md, ../../AI/Workflow.md
 ---
 
@@ -71,6 +71,10 @@ MJQEngine/
     Environment/              环境与构建
       EnvironmentRequirements.md  环境需求清单
       BuildAndRun.md            配置、编译、运行、测试的完整步骤
+    SDK/                      SDK 配套文档（ADR-0013）
+      QuickStart.md             快速入门
+      ApiOverview.md            API 总览与契约导航
+      KnownLimitations.md       已知限制、排查与版本兼容性
   AI/
     Workflow.md               AI 研发体系设计
     Lessons.md                经验记录（自我改进闭环的输入）
@@ -300,7 +304,7 @@ SupersededBy:              # 可选，仅文档状态为 Superseded 时填写
 | `Troubleshooting.md` | 常见问题 |
 | `VersionCompatibility.md` | 版本兼容性 |
 
-这些文档的存放位置在阶段 3 前通过 ADR 确定。
+这些文档的存放位置已由 `ADR-0013` 确定为 `Docs/SDK/`（随 SDK 归档至 `docs/SDK/`）：`GettingStarted.md` 对应 `Docs/SDK/QuickStart.md`，API 参考以 `Docs/SDK/ApiOverview.md` 与 8 份模块文档导航（零 Doxygen CLI 依赖），`Examples/` 对应 `Templates/SkyboxTemplate/README.md`，`Limitations.md`/`Troubleshooting.md`/`VersionCompatibility.md` 合并至 `Docs/SDK/KnownLimitations.md`，`Tutorials/` 暂不纳入 1.0。
 
 ## 12. 自动检查（阶段 1 已落地）
 
@@ -322,3 +326,4 @@ SupersededBy:              # 可选，仅文档状态为 Superseded 时填写
 | 2026-12-09 | 第 2、3 节补充第三方库评估与失败报告的路径及命名约定；第 4.1 节补充 `Supersedes` / `SupersededBy` 字段说明；第 4.2 节补充 `Work/` 下计划类、报告与评估类文档的 `Status` 取值；第 4.3 节区分规范/决策类、台账类与配套体系文档的审批记录要求。 |
 | 2026-12-15 | 随 `ADR-0002` 批准更新第 3 节对 `NamingConventions.md` 的引用（去除“待编写”标注）。 |
 | 2026-12-16 | 随 `ADR-0003` 批准更新第 12 节，标注文档检查与索引生成已由 `Scripts/CheckDocs.py`、`Scripts/GenerateDocIndex.py` 与 `.github/workflows/CI.yml` 落地。 |
+| 2026-12-27 | 随 `REQ-0014` / `ADR-0013` 批准更新第 2 节目录树（新增 `Docs/SDK/`）与第 11.6 节映射说明。 |

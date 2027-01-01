@@ -1254,3 +1254,465 @@ TEST_CASE("RHI.MipmapsDynamicOffsetsAndSrgb", "[RHI][GPU]")
     device.DestroyBuffer(uniformBuffer.Value());
     device.DestroyTexture(mipTexture.Value());
 }
+
+TEST_CASE("RHI.OpenGL.ResourceBarrierValidPaths", "[RHI][GPU]")
+{
+    using namespace MJQ::RHI;
+    using MJQ::Core::operator|;
+
+    static constexpr char kSampleColorFragmentShader[] = "#version 430 core\n"
+                                                         "layout(binding = 0) uniform sampler2D uTex;\n"
+                                                         "layout(location = 0) out vec4 oColor;\n"
+                                                         "void main() { oColor = texture(uTex, vec2(0.5, 0.5)); }\n";
+
+    const auto version = GENERATE(OpenGLVersion::GL43, OpenGLVersion::GL45);
+    INFO("OpenGL version=" << static_cast<int>(version));
+
+    CountingLogSink sink{};
+    MJQ::Core::Logger logger{};
+    REQUIRE(logger.AddSink(&sink));
+    logger.SetLevel(MJQ::Core::LogLevel::Trace);
+    Device device = CreateDeviceOrSkip(version, &logger);
+
+    auto cmdResult = CommandList::Create();
+    REQUIRE(cmdResult.HasValue());
+    CommandList& commands = cmdResult.Value();
+
+    // Offscreen color texture (render + sampled).
+    TextureDesc colorDesc{};
+    colorDesc.width = 4U;
+    colorDesc.height = 4U;
+    colorDesc.mipLevels = 2U;
+    colorDesc.format = Format::RGBA8Unorm;
+    colorDesc.usage = TextureUsage::RenderAttachment | TextureUsage::Sampled;
+    auto colorTex = device.CreateTexture(colorDesc);
+    REQUIRE(colorTex.HasValue());
+
+    TextureDesc targetDesc = colorDesc;
+    targetDesc.mipLevels = 1U;
+    auto targetTex = device.CreateTexture(targetDesc);
+    REQUIRE(targetTex.HasValue());
+
+    TextureDesc depthDesc{};
+    depthDesc.width = 4U;
+    depthDesc.height = 4U;
+    depthDesc.format = Format::Depth24PlusStencil8;
+    depthDesc.usage = TextureUsage::RenderAttachment | TextureUsage::Sampled;
+    auto depthTex = device.CreateTexture(depthDesc);
+    REQUIRE(depthTex.HasValue());
+
+    TextureDesc cubeDesc{};
+    cubeDesc.width = 4U;
+    cubeDesc.height = 4U;
+    cubeDesc.mipLevels = 2U;
+    cubeDesc.dimension = TextureDimension::TexCube;
+    cubeDesc.format = Format::RGBA8Unorm;
+    cubeDesc.usage = TextureUsage::Sampled | TextureUsage::CopySrc | TextureUsage::CopyDst;
+    auto cubeTex = device.CreateTexture(cubeDesc);
+    REQUIRE(cubeTex.HasValue());
+
+    BufferDesc bufferDesc{};
+    bufferDesc.sizeBytes = 256U;
+    bufferDesc.usage =
+        BufferUsage::Vertex | BufferUsage::Index | BufferUsage::Uniform | BufferUsage::CopySrc | BufferUsage::CopyDst;
+    auto buffer = device.CreateBuffer(bufferDesc);
+    REQUIRE(buffer.HasValue());
+
+    SamplerDesc samplerDesc{};
+    samplerDesc.minFilter = FilterMode::Nearest;
+    samplerDesc.magFilter = FilterMode::Nearest;
+    samplerDesc.mipFilter = FilterMode::Nearest;
+    auto sampler = device.CreateSampler(samplerDesc);
+    REQUIRE(sampler.HasValue());
+
+    const ShaderHandle vs = CreateShaderOrFail(device, ShaderStage::Vertex, kFullscreenVertexShader);
+    const ShaderHandle fs = CreateShaderOrFail(device, ShaderStage::Fragment, kSampleColorFragmentShader);
+
+    BindGroupLayoutDesc layoutDesc{};
+    layoutDesc.entryCount = 1U;
+    layoutDesc.entries[0].binding = 0U;
+    layoutDesc.entries[0].type = BindingType::TextureSampler;
+    layoutDesc.entries[0].visibility = ShaderStage::Fragment;
+    auto layout = device.CreateBindGroupLayout(layoutDesc);
+    REQUIRE(layout.HasValue());
+
+    BindGroupDesc bindDesc{};
+    bindDesc.layout = layout.Value();
+    bindDesc.entryCount = 1U;
+    bindDesc.entries[0].binding = 0U;
+    bindDesc.entries[0].texture = colorTex.Value();
+    bindDesc.entries[0].sampler = sampler.Value();
+    auto bindGroup = device.CreateBindGroup(bindDesc);
+    REQUIRE(bindGroup.HasValue());
+
+    GraphicsPipelineDesc pipelineDesc{};
+    pipelineDesc.vertexShader = vs;
+    pipelineDesc.fragmentShader = fs;
+    pipelineDesc.bindGroupLayoutCount = 1U;
+    pipelineDesc.bindGroupLayouts[0] = layout.Value();
+    pipelineDesc.colorFormatCount = 1U;
+    pipelineDesc.colorFormats[0] = Format::RGBA8Unorm;
+    pipelineDesc.rasterizer.cullMode = CullMode::Disabled;
+    pipelineDesc.depthStencil.depthTestEnable = false;
+    pipelineDesc.depthStencil.depthWriteEnable = false;
+    pipelineDesc.clipDepthMode = device.GetCapabilities().supportsZeroToOneClipDepth
+                                     ? MJQ::Core::Math::ClipDepthMode::ZeroToOne
+                                     : MJQ::Core::Math::ClipDepthMode::MinusOneToOne;
+    auto pipeline = device.CreateGraphicsPipeline(pipelineDesc);
+    REQUIRE(pipeline.HasValue());
+
+    // Pass 1 clears colorTex to green and depthTex to default depth; barrier transitions before
+    // Pass 2 samples colorTex into targetTex.
+    // Note: OpenGL implicitly synchronizes FBO writes followed by sampling; this test verifies
+    // the end-to-end API contract, sampling output, validation, and zero GL error state across GL 4.3 / 4.5+.
+    REQUIRE(commands.Begin().HasValue());
+    const TextureBarrier initBarriers[2] = {
+        {.texture = colorTex.Value(),
+         .beforeState = ResourceState::Undefined,
+         .afterState = ResourceState::ColorAttachment},
+        {.texture = depthTex.Value(),
+         .beforeState = ResourceState::Undefined,
+         .afterState = ResourceState::DepthStencilWrite},
+    };
+    commands.ResourceBarrier(initBarriers);
+
+    RenderPassBeginDesc pass1{};
+    pass1.colorAttachmentCount = 1U;
+    pass1.colorAttachments[0].texture = colorTex.Value();
+    pass1.colorAttachments[0].loadOp = LoadOp::Clear;
+    pass1.colorAttachments[0].storeOp = StoreOp::Store;
+    pass1.colorAttachments[0].clearValue = ClearColor{.r = 0.0F, .g = 1.0F, .b = 0.0F, .a = 1.0F};
+    pass1.hasDepthStencil = true;
+    pass1.depthStencilAttachment.texture = depthTex.Value();
+    pass1.depthStencilAttachment.depthLoadOp = LoadOp::Clear;
+    commands.BeginRenderPass(pass1);
+    commands.EndRenderPass();
+
+    const TextureBarrier postPassTex[4] = {
+        {.texture = colorTex.Value(),
+         .beforeState = ResourceState::ColorAttachment,
+         .afterState = ResourceState::ShaderRead},
+        {.texture = depthTex.Value(),
+         .beforeState = ResourceState::DepthStencilWrite,
+         .afterState = ResourceState::DepthStencilRead},
+        {.texture = cubeTex.Value(),
+         .beforeState = ResourceState::CopyDst,
+         .afterState = ResourceState::ShaderRead,
+         .subresourceRange =
+             TextureSubresourceRange{
+                 .baseMipLevel = 1U, .mipLevelCount = 1U, .baseArrayLayer = 2U, .arrayLayerCount = 3U}},
+        // Same-state no-op transition.
+        {.texture = colorTex.Value(),
+         .beforeState = ResourceState::ColorAttachment,
+         .afterState = ResourceState::ColorAttachment},
+    };
+    const BufferBarrier postPassBuf[3] = {
+        {.buffer = buffer.Value(),
+         .beforeState = ResourceState::CopyDst,
+         .afterState = ResourceState::VertexBuffer,
+         .offset = 0U,
+         .sizeBytes = kWholeBufferSize},
+        {.buffer = buffer.Value(),
+         .beforeState = ResourceState::CopyDst,
+         .afterState = ResourceState::UniformBuffer,
+         .offset = 64U,
+         .sizeBytes = 64U},
+        {.buffer = buffer.Value(),
+         .beforeState = ResourceState::CopySrc,
+         .afterState = ResourceState::IndexBuffer,
+         .offset = 128U,
+         .sizeBytes = 32U},
+    };
+    commands.ResourceBarrier(postPassTex, postPassBuf);
+
+    RenderPassBeginDesc pass2{};
+    pass2.colorAttachmentCount = 1U;
+    pass2.colorAttachments[0].texture = targetTex.Value();
+    pass2.colorAttachments[0].loadOp = LoadOp::Clear;
+    pass2.colorAttachments[0].storeOp = StoreOp::Store;
+    pass2.colorAttachments[0].clearValue = ClearColor{.r = 1.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F};
+    commands.BeginRenderPass(pass2);
+    commands.SetViewport(Viewport{.width = 4.0F, .height = 4.0F});
+    commands.SetScissor(ScissorRect{.width = 4U, .height = 4U});
+    commands.SetGraphicsPipeline(pipeline.Value());
+    commands.SetBindGroup(0U, bindGroup.Value());
+    commands.Draw(3U);
+    commands.EndRenderPass();
+
+    REQUIRE(commands.End().HasValue());
+    REQUIRE(device.Submit(commands).HasValue());
+    device.WaitIdle();
+
+    std::uint8_t pixels[4U * 4U * 4U] = {};
+    REQUIRE(device
+                .ReadbackTexture(targetTex.Value(), 0U, 0U,
+                                 std::span<std::byte>(reinterpret_cast<std::byte*>(pixels), sizeof(pixels)))
+                .HasValue());
+    const std::uint8_t* center = pixels + (static_cast<std::size_t>(2U) * 4U + 2U) * 4U;
+    RequirePixelNear(center, 0U, 255U, 0U);
+
+    // Large batch (> 64 KiB payload) also validates and submits cleanly.
+    const std::vector<TextureBarrier> largeBatch(2048U, TextureBarrier{.texture = colorTex.Value(),
+                                                                       .beforeState = ResourceState::ShaderRead,
+                                                                       .afterState = ResourceState::ColorAttachment});
+    commands.Reset();
+    REQUIRE(commands.Begin().HasValue());
+    commands.ResourceBarrier(largeBatch);
+    REQUIRE(commands.End().HasValue());
+    REQUIRE(device.Submit(commands).HasValue());
+    device.WaitIdle();
+
+    REQUIRE(sink.GetErrorCount() == 0U);
+
+    device.DestroyGraphicsPipeline(pipeline.Value());
+    device.DestroyBindGroup(bindGroup.Value());
+    device.DestroyBindGroupLayout(layout.Value());
+    device.DestroyShader(fs);
+    device.DestroyShader(vs);
+    device.DestroySampler(sampler.Value());
+    device.DestroyBuffer(buffer.Value());
+    device.DestroyTexture(cubeTex.Value());
+    device.DestroyTexture(depthTex.Value());
+    device.DestroyTexture(targetTex.Value());
+    device.DestroyTexture(colorTex.Value());
+}
+
+TEST_CASE("RHI.OpenGL.ResourceBarrierValidation", "[RHI][GPU]")
+{
+    using namespace MJQ::RHI;
+
+    Device device = CreateDeviceOrSkip(OpenGLVersion::GL43);
+    Device otherDevice = CreateDeviceOrSkip(OpenGLVersion::GL43);
+
+    auto cmdResult = CommandList::Create();
+    REQUIRE(cmdResult.HasValue());
+    CommandList& commands = cmdResult.Value();
+
+    TextureDesc colorDesc{};
+    colorDesc.width = 4U;
+    colorDesc.height = 4U;
+    colorDesc.mipLevels = 2U;
+    colorDesc.format = Format::RGBA8Unorm;
+    colorDesc.usage = TextureUsage::RenderAttachment;
+    auto colorTex = device.CreateTexture(colorDesc);
+    REQUIRE(colorTex.HasValue());
+
+    auto otherTex = otherDevice.CreateTexture(colorDesc);
+    REQUIRE(otherTex.HasValue());
+
+    TextureDesc cubeDesc = colorDesc;
+    cubeDesc.dimension = TextureDimension::TexCube;
+    auto cubeTex = device.CreateTexture(cubeDesc);
+    REQUIRE(cubeTex.HasValue());
+
+    TextureDesc depthDesc{};
+    depthDesc.width = 4U;
+    depthDesc.height = 4U;
+    depthDesc.format = Format::Depth24PlusStencil8;
+    depthDesc.usage = TextureUsage::RenderAttachment;
+    auto depthTex = device.CreateTexture(depthDesc);
+    REQUIRE(depthTex.HasValue());
+
+    BufferDesc bufferDesc{};
+    bufferDesc.sizeBytes = 64U;
+    bufferDesc.usage = BufferUsage::Vertex;
+    auto buffer = device.CreateBuffer(bufferDesc);
+    REQUIRE(buffer.HasValue());
+
+    auto otherBuffer = otherDevice.CreateBuffer(bufferDesc);
+    REQUIRE(otherBuffer.HasValue());
+
+    auto submitExpectError = [&](std::span<const TextureBarrier> texBarriers,
+                                 std::span<const BufferBarrier> bufBarriers, RhiError expectedError)
+    {
+        commands.Reset();
+        REQUIRE(commands.Begin().HasValue());
+        commands.ResourceBarrier(texBarriers, bufBarriers);
+        REQUIRE(commands.End().HasValue());
+        const auto res = device.Submit(commands);
+        REQUIRE(res.HasError());
+        REQUIRE(res.GetError().code == ToErrorCode(expectedError));
+    };
+
+    // Invalid / cross-device / destroyed texture handle.
+    const TextureBarrier invalidTex{.texture = TextureHandle::Invalid(),
+                                    .beforeState = ResourceState::Undefined,
+                                    .afterState = ResourceState::ColorAttachment};
+    submitExpectError(std::span<const TextureBarrier>(&invalidTex, 1U), {}, RhiError::InvalidHandle);
+
+    const TextureBarrier crossDeviceTex{.texture = otherTex.Value(),
+                                        .beforeState = ResourceState::Undefined,
+                                        .afterState = ResourceState::ColorAttachment};
+    submitExpectError(std::span<const TextureBarrier>(&crossDeviceTex, 1U), {}, RhiError::InvalidHandle);
+
+    // Invalid / cross-device / destroyed buffer handle.
+    const BufferBarrier invalidBuf{.buffer = BufferHandle::Invalid(),
+                                   .beforeState = ResourceState::Undefined,
+                                   .afterState = ResourceState::VertexBuffer};
+    submitExpectError({}, std::span<const BufferBarrier>(&invalidBuf, 1U), RhiError::InvalidHandle);
+
+    const BufferBarrier crossDeviceBuf{.buffer = otherBuffer.Value(),
+                                       .beforeState = ResourceState::Undefined,
+                                       .afterState = ResourceState::VertexBuffer};
+    submitExpectError({}, std::span<const BufferBarrier>(&crossDeviceBuf, 1U), RhiError::InvalidHandle);
+
+    auto tempBuf = device.CreateBuffer(bufferDesc);
+    REQUIRE(tempBuf.HasValue());
+    const BufferBarrier destroyedBuf{
+        .buffer = tempBuf.Value(), .beforeState = ResourceState::Undefined, .afterState = ResourceState::VertexBuffer};
+    device.DestroyBuffer(tempBuf.Value());
+    submitExpectError({}, std::span<const BufferBarrier>(&destroyedBuf, 1U), RhiError::InvalidHandle);
+
+    // Invalid texture states (afterState): afterState == Undefined, Present, out-of-range enum, format/usage mismatches.
+    const TextureBarrier afterUndef{
+        .texture = colorTex.Value(), .beforeState = ResourceState::Undefined, .afterState = ResourceState::Undefined};
+    submitExpectError(std::span<const TextureBarrier>(&afterUndef, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier presentTex{.texture = colorTex.Value(),
+                                    .beforeState = ResourceState::ColorAttachment,
+                                    .afterState = ResourceState::Present};
+    submitExpectError(std::span<const TextureBarrier>(&presentTex, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier bogusEnumTex{
+        .texture = colorTex.Value(),
+        .beforeState = ResourceState::Undefined,
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Intentionally testing out-of-range enum value.
+        .afterState = static_cast<ResourceState>(0xFFFFU)};
+    submitExpectError(std::span<const TextureBarrier>(&bogusEnumTex, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier depthAsColor{.texture = depthTex.Value(),
+                                      .beforeState = ResourceState::Undefined,
+                                      .afterState = ResourceState::ColorAttachment};
+    submitExpectError(std::span<const TextureBarrier>(&depthAsColor, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier colorAsDepth{.texture = colorTex.Value(),
+                                      .beforeState = ResourceState::Undefined,
+                                      .afterState = ResourceState::DepthStencilWrite};
+    submitExpectError(std::span<const TextureBarrier>(&colorAsDepth, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier missingSampledUsage{.texture = colorTex.Value(),
+                                             .beforeState = ResourceState::ColorAttachment,
+                                             .afterState = ResourceState::ShaderRead};
+    submitExpectError(std::span<const TextureBarrier>(&missingSampledUsage, 1U), {}, RhiError::InvalidBarrier);
+
+    // Invalid texture states (beforeState).
+    const TextureBarrier beforePresentTex{.texture = colorTex.Value(),
+                                          .beforeState = ResourceState::Present,
+                                          .afterState = ResourceState::ColorAttachment};
+    submitExpectError(std::span<const TextureBarrier>(&beforePresentTex, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier beforeBogusEnumTex{
+        .texture = colorTex.Value(),
+        // NOLINTNEXTLINE(clang-analyzer-optin.core.EnumCastOutOfRange) -- Intentionally testing out-of-range enum value.
+        .beforeState = static_cast<ResourceState>(0xFFFFU),
+        .afterState = ResourceState::ColorAttachment};
+    submitExpectError(std::span<const TextureBarrier>(&beforeBogusEnumTex, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier beforeDepthAsColor{.texture = depthTex.Value(),
+                                            .beforeState = ResourceState::ColorAttachment,
+                                            .afterState = ResourceState::DepthStencilWrite};
+    submitExpectError(std::span<const TextureBarrier>(&beforeDepthAsColor, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier beforeMissingSampled{.texture = colorTex.Value(),
+                                              .beforeState = ResourceState::ShaderRead,
+                                              .afterState = ResourceState::ColorAttachment};
+    submitExpectError(std::span<const TextureBarrier>(&beforeMissingSampled, 1U), {}, RhiError::InvalidBarrier);
+
+    // Subresource bounds: baseMipLevel, mipLevelCount==0, UINT32_MAX-1 overflow sentinel, arrayLayer/arrayLayerCount.
+    const TextureBarrier badBaseMip{.texture = colorTex.Value(),
+                                    .beforeState = ResourceState::Undefined,
+                                    .afterState = ResourceState::ColorAttachment,
+                                    .subresourceRange = TextureSubresourceRange{.baseMipLevel = 2U}};
+    submitExpectError(std::span<const TextureBarrier>(&badBaseMip, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier zeroMipCount{.texture = colorTex.Value(),
+                                      .beforeState = ResourceState::Undefined,
+                                      .afterState = ResourceState::ColorAttachment,
+                                      .subresourceRange = TextureSubresourceRange{.mipLevelCount = 0U}};
+    submitExpectError(std::span<const TextureBarrier>(&zeroMipCount, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier nearMaxMipCount{.texture = colorTex.Value(),
+                                         .beforeState = ResourceState::Undefined,
+                                         .afterState = ResourceState::ColorAttachment,
+                                         .subresourceRange = TextureSubresourceRange{.mipLevelCount = 0xFFFFFFFEU}};
+    submitExpectError(std::span<const TextureBarrier>(&nearMaxMipCount, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier badLayer{.texture = colorTex.Value(),
+                                  .beforeState = ResourceState::Undefined,
+                                  .afterState = ResourceState::ColorAttachment,
+                                  .subresourceRange = TextureSubresourceRange{.baseArrayLayer = 1U}};
+    submitExpectError(std::span<const TextureBarrier>(&badLayer, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier zeroLayerCount{.texture = cubeTex.Value(),
+                                        .beforeState = ResourceState::Undefined,
+                                        .afterState = ResourceState::ColorAttachment,
+                                        .subresourceRange = TextureSubresourceRange{.arrayLayerCount = 0U}};
+    submitExpectError(std::span<const TextureBarrier>(&zeroLayerCount, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier nearMaxLayerCount{.texture = cubeTex.Value(),
+                                           .beforeState = ResourceState::Undefined,
+                                           .afterState = ResourceState::ColorAttachment,
+                                           .subresourceRange = TextureSubresourceRange{.arrayLayerCount = 0xFFFFFFFEU}};
+    submitExpectError(std::span<const TextureBarrier>(&nearMaxLayerCount, 1U), {}, RhiError::InvalidBarrier);
+
+    const TextureBarrier cubeLayerOverflow{.texture = cubeTex.Value(),
+                                           .beforeState = ResourceState::Undefined,
+                                           .afterState = ResourceState::ColorAttachment,
+                                           .subresourceRange =
+                                               TextureSubresourceRange{.baseArrayLayer = 4U, .arrayLayerCount = 3U}};
+    submitExpectError(std::span<const TextureBarrier>(&cubeLayerOverflow, 1U), {}, RhiError::InvalidBarrier);
+
+    // Buffer barrier validation: invalid afterState/beforeState, usage mismatch, offset/size bounds.
+    const BufferBarrier bufShaderRead{
+        .buffer = buffer.Value(), .beforeState = ResourceState::Undefined, .afterState = ResourceState::ShaderRead};
+    submitExpectError({}, std::span<const BufferBarrier>(&bufShaderRead, 1U), RhiError::InvalidBarrier);
+
+    const BufferBarrier bufWrongUsage{
+        .buffer = buffer.Value(), .beforeState = ResourceState::Undefined, .afterState = ResourceState::UniformBuffer};
+    submitExpectError({}, std::span<const BufferBarrier>(&bufWrongUsage, 1U), RhiError::InvalidBarrier);
+
+    const BufferBarrier bufBeforeShaderRead{
+        .buffer = buffer.Value(), .beforeState = ResourceState::ShaderRead, .afterState = ResourceState::VertexBuffer};
+    submitExpectError({}, std::span<const BufferBarrier>(&bufBeforeShaderRead, 1U), RhiError::InvalidBarrier);
+
+    const BufferBarrier bufBeforeWrongUsage{.buffer = buffer.Value(),
+                                            .beforeState = ResourceState::UniformBuffer,
+                                            .afterState = ResourceState::VertexBuffer};
+    submitExpectError({}, std::span<const BufferBarrier>(&bufBeforeWrongUsage, 1U), RhiError::InvalidBarrier);
+
+    const BufferBarrier bufBadOffset{.buffer = buffer.Value(),
+                                     .beforeState = ResourceState::Undefined,
+                                     .afterState = ResourceState::VertexBuffer,
+                                     .offset = 64U};
+    submitExpectError({}, std::span<const BufferBarrier>(&bufBadOffset, 1U), RhiError::InvalidBarrier);
+
+    const BufferBarrier bufZeroSize{.buffer = buffer.Value(),
+                                    .beforeState = ResourceState::Undefined,
+                                    .afterState = ResourceState::VertexBuffer,
+                                    .offset = 0U,
+                                    .sizeBytes = 0U};
+    submitExpectError({}, std::span<const BufferBarrier>(&bufZeroSize, 1U), RhiError::InvalidBarrier);
+
+    const BufferBarrier bufOverflowSize{.buffer = buffer.Value(),
+                                        .beforeState = ResourceState::Undefined,
+                                        .afterState = ResourceState::VertexBuffer,
+                                        .offset = 32U,
+                                        .sizeBytes = 0xFFFFFFFFFFFFFFF0ULL};
+    submitExpectError({}, std::span<const BufferBarrier>(&bufOverflowSize, 1U), RhiError::InvalidBarrier);
+
+    // Destroyed texture handle rejected at Submit.
+    auto tempTex = device.CreateTexture(colorDesc);
+    REQUIRE(tempTex.HasValue());
+    const TextureBarrier destroyedTex{.texture = tempTex.Value(),
+                                      .beforeState = ResourceState::Undefined,
+                                      .afterState = ResourceState::ColorAttachment};
+    device.DestroyTexture(tempTex.Value());
+    submitExpectError(std::span<const TextureBarrier>(&destroyedTex, 1U), {}, RhiError::InvalidHandle);
+
+    otherDevice.DestroyBuffer(otherBuffer.Value());
+    device.DestroyBuffer(buffer.Value());
+    device.DestroyTexture(depthTex.Value());
+    device.DestroyTexture(cubeTex.Value());
+    otherDevice.DestroyTexture(otherTex.Value());
+    device.DestroyTexture(colorTex.Value());
+}

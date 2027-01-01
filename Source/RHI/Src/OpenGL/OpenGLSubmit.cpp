@@ -114,6 +114,210 @@ constexpr std::uint32_t kInitialFramebufferCacheCapacity = 8U;
     return count;
 }
 
+[[nodiscard]] constexpr std::uint32_t GetArrayLayerCount(const TextureDesc& desc) noexcept
+{
+    switch (desc.dimension)
+    {
+        case TextureDimension::TexCube:
+            return 6U;
+        case TextureDimension::Tex2D:
+        default:
+            return 1U;
+    }
+}
+
+[[nodiscard]] constexpr bool IsValidTextureBarrierState(ResourceState state) noexcept
+{
+    switch (state)
+    {
+        case ResourceState::ColorAttachment:
+        case ResourceState::DepthStencilWrite:
+        case ResourceState::DepthStencilRead:
+        case ResourceState::ShaderRead:
+        case ResourceState::CopySrc:
+        case ResourceState::CopyDst:
+            return true;
+        case ResourceState::Undefined:
+        case ResourceState::Present:
+        case ResourceState::VertexBuffer:
+        case ResourceState::IndexBuffer:
+        case ResourceState::UniformBuffer:
+        default:
+            return false;
+    }
+}
+
+[[nodiscard]] constexpr bool IsValidBufferBarrierState(ResourceState state) noexcept
+{
+    switch (state)
+    {
+        case ResourceState::VertexBuffer:
+        case ResourceState::IndexBuffer:
+        case ResourceState::UniformBuffer:
+        case ResourceState::CopySrc:
+        case ResourceState::CopyDst:
+            return true;
+        case ResourceState::Undefined:
+        case ResourceState::ColorAttachment:
+        case ResourceState::DepthStencilWrite:
+        case ResourceState::DepthStencilRead:
+        case ResourceState::ShaderRead:
+        case ResourceState::Present:
+        default:
+            return false;
+    }
+}
+
+[[nodiscard]] bool IsTextureStateCompatible(ResourceState state, const TextureDesc& desc,
+                                            const FormatInfo& formatInfo) noexcept
+{
+    const auto usage = static_cast<std::uint32_t>(desc.usage);
+    switch (state)
+    {
+        case ResourceState::ColorAttachment:
+            return !formatInfo.isDepth &&
+                   HasUsageBits(usage, static_cast<std::uint32_t>(TextureUsage::RenderAttachment));
+        case ResourceState::DepthStencilWrite:
+        case ResourceState::DepthStencilRead:
+            return formatInfo.isDepth &&
+                   HasUsageBits(usage, static_cast<std::uint32_t>(TextureUsage::RenderAttachment));
+        case ResourceState::ShaderRead:
+            return HasUsageBits(usage, static_cast<std::uint32_t>(TextureUsage::Sampled));
+        case ResourceState::CopySrc:
+            return HasUsageBits(usage, static_cast<std::uint32_t>(TextureUsage::CopySrc));
+        case ResourceState::CopyDst:
+            return HasUsageBits(usage, static_cast<std::uint32_t>(TextureUsage::CopyDst));
+        default:
+            return false;
+    }
+}
+
+[[nodiscard]] bool IsBufferStateCompatible(ResourceState state, BufferUsage bufferUsage) noexcept
+{
+    const auto usage = static_cast<std::uint32_t>(bufferUsage);
+    switch (state)
+    {
+        case ResourceState::VertexBuffer:
+            return HasUsageBits(usage, static_cast<std::uint32_t>(BufferUsage::Vertex));
+        case ResourceState::IndexBuffer:
+            return HasUsageBits(usage, static_cast<std::uint32_t>(BufferUsage::Index));
+        case ResourceState::UniformBuffer:
+            return HasUsageBits(usage, static_cast<std::uint32_t>(BufferUsage::Uniform));
+        case ResourceState::CopySrc:
+            return HasUsageBits(usage, static_cast<std::uint32_t>(BufferUsage::CopySrc));
+        case ResourceState::CopyDst:
+            return HasUsageBits(usage, static_cast<std::uint32_t>(BufferUsage::CopyDst));
+        default:
+            return false;
+    }
+}
+
+[[nodiscard]] constexpr bool IsWriteResourceState(ResourceState state) noexcept
+{
+    switch (state)
+    {
+        case ResourceState::ColorAttachment:
+        case ResourceState::DepthStencilWrite:
+        case ResourceState::CopyDst:
+            return true;
+        default:
+            return false;
+    }
+}
+
+[[nodiscard]] constexpr GLbitfield ComputeTextureBarrierBits(ResourceState beforeState,
+                                                             ResourceState afterState) noexcept
+{
+    if (!IsWriteResourceState(beforeState) || beforeState == afterState)
+    {
+        return 0U;
+    }
+    switch (afterState)
+    {
+        case ResourceState::ShaderRead:
+            return GL_TEXTURE_FETCH_BARRIER_BIT;
+        case ResourceState::ColorAttachment:
+        case ResourceState::DepthStencilWrite:
+        case ResourceState::DepthStencilRead:
+            return GL_FRAMEBUFFER_BARRIER_BIT;
+        case ResourceState::CopySrc:
+        case ResourceState::CopyDst:
+            return GL_TEXTURE_UPDATE_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT;
+        default:
+            return 0U;
+    }
+}
+
+[[nodiscard]] constexpr GLbitfield ComputeBufferBarrierBits(ResourceState beforeState,
+                                                            ResourceState afterState) noexcept
+{
+    if (!IsWriteResourceState(beforeState) || beforeState == afterState)
+    {
+        return 0U;
+    }
+    switch (afterState)
+    {
+        case ResourceState::VertexBuffer:
+            return GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT;
+        case ResourceState::IndexBuffer:
+            return GL_ELEMENT_ARRAY_BARRIER_BIT;
+        case ResourceState::UniformBuffer:
+            return GL_UNIFORM_BARRIER_BIT;
+        case ResourceState::CopySrc:
+        case ResourceState::CopyDst:
+            return GL_BUFFER_UPDATE_BARRIER_BIT;
+        default:
+            return 0U;
+    }
+}
+
+static_assert(ComputeTextureBarrierBits(ResourceState::Undefined, ResourceState::ShaderRead) == 0U);
+static_assert(ComputeTextureBarrierBits(ResourceState::ShaderRead, ResourceState::CopySrc) == 0U);
+static_assert(ComputeTextureBarrierBits(ResourceState::ColorAttachment, ResourceState::ColorAttachment) == 0U);
+static_assert(ComputeTextureBarrierBits(ResourceState::DepthStencilWrite, ResourceState::DepthStencilWrite) == 0U);
+static_assert(ComputeTextureBarrierBits(ResourceState::CopyDst, ResourceState::CopyDst) == 0U);
+static_assert(ComputeTextureBarrierBits(ResourceState::ColorAttachment, ResourceState::ShaderRead) ==
+              GL_TEXTURE_FETCH_BARRIER_BIT);
+static_assert(ComputeTextureBarrierBits(ResourceState::DepthStencilWrite, ResourceState::DepthStencilRead) ==
+              GL_FRAMEBUFFER_BARRIER_BIT);
+static_assert(ComputeTextureBarrierBits(ResourceState::ColorAttachment, ResourceState::CopySrc) ==
+              (GL_TEXTURE_UPDATE_BARRIER_BIT | GL_FRAMEBUFFER_BARRIER_BIT));
+static_assert(ComputeTextureBarrierBits(ResourceState::CopyDst, ResourceState::ColorAttachment) ==
+              GL_FRAMEBUFFER_BARRIER_BIT);
+
+static_assert(ComputeBufferBarrierBits(ResourceState::Undefined, ResourceState::VertexBuffer) == 0U);
+static_assert(ComputeBufferBarrierBits(ResourceState::CopySrc, ResourceState::UniformBuffer) == 0U);
+static_assert(ComputeBufferBarrierBits(ResourceState::CopyDst, ResourceState::CopyDst) == 0U);
+static_assert(ComputeBufferBarrierBits(ResourceState::CopyDst, ResourceState::VertexBuffer) ==
+              GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT);
+static_assert(ComputeBufferBarrierBits(ResourceState::CopyDst, ResourceState::IndexBuffer) ==
+              GL_ELEMENT_ARRAY_BARRIER_BIT);
+static_assert(ComputeBufferBarrierBits(ResourceState::CopyDst, ResourceState::UniformBuffer) == GL_UNIFORM_BARRIER_BIT);
+static_assert(ComputeBufferBarrierBits(ResourceState::CopyDst, ResourceState::CopySrc) == GL_BUFFER_UPDATE_BARRIER_BIT);
+
+[[nodiscard]] bool DecodeBarrierCounts(const std::byte* payload, std::uint32_t payloadBytes,
+                                       ResourceBarrierPayload& outCounts) noexcept
+{
+    if (payloadBytes < sizeof(ResourceBarrierPayload))
+    {
+        return false;
+    }
+    std::memcpy(&outCounts, payload, sizeof(outCounts));
+    const std::uint32_t remaining = payloadBytes - static_cast<std::uint32_t>(sizeof(ResourceBarrierPayload));
+    if (outCounts.textureBarrierCount > (remaining / static_cast<std::uint32_t>(sizeof(TextureBarrier))))
+    {
+        return false;
+    }
+    const std::uint32_t texBytes = outCounts.textureBarrierCount * static_cast<std::uint32_t>(sizeof(TextureBarrier));
+    const std::uint32_t afterTex = remaining - texBytes;
+    if (outCounts.bufferBarrierCount > (afterTex / static_cast<std::uint32_t>(sizeof(BufferBarrier))))
+    {
+        return false;
+    }
+    const std::uint32_t bufBytes = outCounts.bufferBarrierCount * static_cast<std::uint32_t>(sizeof(BufferBarrier));
+    return bufBytes == afterTex;
+}
+
 [[nodiscard]] bool DecodeHeader(const EncodedCommandStream& stream, std::size_t& cursor, CommandHeader& header,
                                 const std::byte*& payload) noexcept
 {
@@ -122,8 +326,12 @@ constexpr std::uint32_t kInitialFramebufferCacheCapacity = 8U;
         return false;
     }
     std::memcpy(&header, stream.data + cursor, sizeof(CommandHeader));
+    if (header.reserved != 0U)
+    {
+        return false;
+    }
     cursor += sizeof(CommandHeader);
-    if (cursor + header.payloadBytes > stream.sizeBytes)
+    if (header.payloadBytes > (stream.sizeBytes - cursor))
     {
         return false;
     }
@@ -857,6 +1065,111 @@ Core::Error Device::Impl::PrevalidateSubmit(const EncodedCommandStream& stream, 
                     }
                 }
                 break;
+            case CommandOpcode::ResourceBarrier:
+            {
+                if (state.inPass)
+                {
+                    SetDiagnostic("ResourceBarrier cannot be recorded inside a render pass.");
+                    return MakeRhiError(RhiError::CommandListInvalidState);
+                }
+                ResourceBarrierPayload counts{};
+                if (!DecodeBarrierCounts(payload, header.payloadBytes, counts))
+                {
+                    SetDiagnostic("ResourceBarrier payload size is invalid.");
+                    return MakeRhiError(RhiError::CommandListInvalidState);
+                }
+                std::size_t offset = sizeof(ResourceBarrierPayload);
+                for (std::uint32_t index = 0U; index < counts.textureBarrierCount; ++index)
+                {
+                    TextureBarrier barrier{};
+                    std::memcpy(&barrier, payload + offset, sizeof(barrier));
+                    offset += sizeof(barrier);
+                    TextureSlot* texture = FindSlot<TextureSlot, TextureTag>(textures, barrier.texture);
+                    if (texture == nullptr)
+                    {
+                        SetDiagnostic("TextureBarrier references an invalid or destroyed texture handle.");
+                        return MakeRhiError(RhiError::InvalidHandle);
+                    }
+                    if ((barrier.beforeState != ResourceState::Undefined &&
+                         !IsValidTextureBarrierState(barrier.beforeState)) ||
+                        !IsValidTextureBarrierState(barrier.afterState))
+                    {
+                        SetDiagnostic("TextureBarrier specifies an invalid ResourceState.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                    const FormatInfo formatInfo = GetFormatInfo(texture->desc.format);
+                    if ((barrier.beforeState != ResourceState::Undefined &&
+                         !IsTextureStateCompatible(barrier.beforeState, texture->desc, formatInfo)) ||
+                        !IsTextureStateCompatible(barrier.afterState, texture->desc, formatInfo))
+                    {
+                        SetDiagnostic("TextureBarrier state is incompatible with texture format or usage.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                    const TextureSubresourceRange& range = barrier.subresourceRange;
+                    if (range.baseMipLevel >= texture->desc.mipLevels)
+                    {
+                        SetDiagnostic("TextureBarrier baseMipLevel is out of range.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                    if (range.mipLevelCount != kAllMipLevels &&
+                        (range.mipLevelCount == 0U ||
+                         range.mipLevelCount > (texture->desc.mipLevels - range.baseMipLevel)))
+                    {
+                        SetDiagnostic("TextureBarrier mipLevelCount is out of range.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                    const std::uint32_t layerCount = GetArrayLayerCount(texture->desc);
+                    if (range.baseArrayLayer >= layerCount)
+                    {
+                        SetDiagnostic("TextureBarrier baseArrayLayer is out of range.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                    if (range.arrayLayerCount != kAllArrayLayers &&
+                        (range.arrayLayerCount == 0U || range.arrayLayerCount > (layerCount - range.baseArrayLayer)))
+                    {
+                        SetDiagnostic("TextureBarrier arrayLayerCount is out of range.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                }
+                for (std::uint32_t index = 0U; index < counts.bufferBarrierCount; ++index)
+                {
+                    BufferBarrier barrier{};
+                    std::memcpy(&barrier, payload + offset, sizeof(barrier));
+                    offset += sizeof(barrier);
+                    BufferSlot* buffer = FindSlot<BufferSlot, BufferTag>(buffers, barrier.buffer);
+                    if (buffer == nullptr)
+                    {
+                        SetDiagnostic("BufferBarrier references an invalid or destroyed buffer handle.");
+                        return MakeRhiError(RhiError::InvalidHandle);
+                    }
+                    if ((barrier.beforeState != ResourceState::Undefined &&
+                         !IsValidBufferBarrierState(barrier.beforeState)) ||
+                        !IsValidBufferBarrierState(barrier.afterState))
+                    {
+                        SetDiagnostic("BufferBarrier specifies an invalid ResourceState.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                    if ((barrier.beforeState != ResourceState::Undefined &&
+                         !IsBufferStateCompatible(barrier.beforeState, buffer->usage)) ||
+                        !IsBufferStateCompatible(barrier.afterState, buffer->usage))
+                    {
+                        SetDiagnostic("BufferBarrier state is incompatible with buffer usage.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                    if (buffer->sizeBytes == 0U || barrier.offset >= buffer->sizeBytes)
+                    {
+                        SetDiagnostic("BufferBarrier offset is out of range.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                    if (barrier.sizeBytes != kWholeBufferSize &&
+                        (barrier.sizeBytes == 0U || barrier.sizeBytes > (buffer->sizeBytes - barrier.offset)))
+                    {
+                        SetDiagnostic("BufferBarrier sizeBytes is out of range.");
+                        return MakeRhiError(RhiError::InvalidBarrier);
+                    }
+                }
+                break;
+            }
             case CommandOpcode::BeginDebugGroup:
             case CommandOpcode::EndDebugGroup:
                 if (header.opcode == CommandOpcode::EndDebugGroup && header.payloadBytes != 0U)
@@ -1343,6 +1656,35 @@ bool Device::Impl::ReplaySubmit(const EncodedCommandStream& stream) noexcept
                                       reinterpret_cast<const GLchar*>(payload));
                 }
                 break;
+            case CommandOpcode::ResourceBarrier:
+            {
+                ResourceBarrierPayload counts{};
+                if (!DecodeBarrierCounts(payload, header.payloadBytes, counts))
+                {
+                    return false;
+                }
+                GLbitfield barrierBits = 0U;
+                std::size_t offset = sizeof(ResourceBarrierPayload);
+                for (std::uint32_t index = 0U; index < counts.textureBarrierCount; ++index)
+                {
+                    TextureBarrier barrier{};
+                    std::memcpy(&barrier, payload + offset, sizeof(barrier));
+                    offset += sizeof(barrier);
+                    barrierBits |= ComputeTextureBarrierBits(barrier.beforeState, barrier.afterState);
+                }
+                for (std::uint32_t index = 0U; index < counts.bufferBarrierCount; ++index)
+                {
+                    BufferBarrier barrier{};
+                    std::memcpy(&barrier, payload + offset, sizeof(barrier));
+                    offset += sizeof(barrier);
+                    barrierBits |= ComputeBufferBarrierBits(barrier.beforeState, barrier.afterState);
+                }
+                if (barrierBits != 0U && gl.MemoryBarrier != nullptr)
+                {
+                    gl.MemoryBarrier(barrierBits);
+                }
+                break;
+            }
             case CommandOpcode::EndDebugGroup:
                 if (!state.skipPass && gl.PopDebugGroup != nullptr)
                 {

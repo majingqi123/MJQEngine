@@ -34,6 +34,8 @@ const char* RhiErrorToString(RhiError error) noexcept
             return "Clip depth mode is not supported";
         case RhiError::IncompatiblePipeline:
             return "Graphics pipeline is incompatible with the current pass";
+        case RhiError::InvalidBarrier:
+            return "Resource barrier is invalid";
         default:
             break;
     }

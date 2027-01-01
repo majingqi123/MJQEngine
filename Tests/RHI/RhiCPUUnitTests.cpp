@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <type_traits>
+#include <vector>
 
 TEST_CASE("RHI.HandlesAndTypes", "[RHI][CPU]")
 {
@@ -132,4 +133,87 @@ TEST_CASE("RHI.BackendValidation", "[RHI][CPU]")
     auto dx12 = Device::Create(dx12Desc);
     REQUIRE(dx12.HasError());
     REQUIRE(dx12.GetError().code == ToErrorCode(RhiError::BackendUnavailable));
+}
+
+TEST_CASE("RHI.BarrierTypesAndError", "[RHI][CPU]")
+{
+    using namespace MJQ::RHI;
+
+    STATIC_REQUIRE(kAllMipLevels == 0xFFFFFFFFU);
+    STATIC_REQUIRE(kAllArrayLayers == 0xFFFFFFFFU);
+    STATIC_REQUIRE(kWholeBufferSize == 0xFFFFFFFFFFFFFFFFULL);
+    STATIC_REQUIRE(std::is_trivially_copyable_v<TextureSubresourceRange>);
+    STATIC_REQUIRE(std::is_standard_layout_v<TextureSubresourceRange>);
+    STATIC_REQUIRE(sizeof(TextureSubresourceRange) == 16U);
+    STATIC_REQUIRE(std::is_trivially_copyable_v<TextureBarrier>);
+    STATIC_REQUIRE(std::is_standard_layout_v<TextureBarrier>);
+    STATIC_REQUIRE(sizeof(TextureBarrier) == 32U);
+    STATIC_REQUIRE(std::is_trivially_copyable_v<BufferBarrier>);
+    STATIC_REQUIRE(std::is_standard_layout_v<BufferBarrier>);
+    STATIC_REQUIRE(sizeof(BufferBarrier) == 32U);
+
+    REQUIRE(static_cast<std::uint32_t>(ToErrorCode(RhiError::InvalidBarrier)) == 526U);
+    const MJQ::Core::Error err = MakeRhiError(RhiError::InvalidBarrier);
+    REQUIRE(err.code == ToErrorCode(RhiError::InvalidBarrier));
+    REQUIRE(err.message != nullptr);
+    REQUIRE(RhiErrorToString(RhiError::InvalidBarrier) != nullptr);
+}
+
+TEST_CASE("RHI.CommandListBarrierEncoding", "[RHI][CPU]")
+{
+    using namespace MJQ::RHI;
+
+    auto created = CommandList::Create();
+    REQUIRE(created.HasValue());
+    CommandList& commands = created.Value();
+
+    // Calling outside Begin() (even with empty spans) sets sticky error.
+    commands.ResourceBarrier({});
+    REQUIRE(commands.End().HasError());
+    REQUIRE(commands.End().GetError().code == ToErrorCode(RhiError::CommandListInvalidState));
+
+    commands.Reset();
+    REQUIRE(commands.Begin().HasValue());
+    REQUIRE(commands.GetRecordedCommandCount() == 0U);
+
+    // Valid empty batch is a safe no-op.
+    commands.ResourceBarrier({}, {});
+    REQUIRE(commands.GetRecordedCommandCount() == 0U);
+
+    // Mixed texture + buffer batch records as one command.
+    const TextureBarrier texBarrier{.texture = TextureHandle::Pack(1U, 1U),
+                                    .beforeState = ResourceState::ColorAttachment,
+                                    .afterState = ResourceState::ShaderRead};
+    const BufferBarrier bufBarrier{.buffer = BufferHandle::Pack(2U, 1U),
+                                   .beforeState = ResourceState::CopyDst,
+                                   .afterState = ResourceState::VertexBuffer};
+    commands.ResourceBarrier(std::span<const TextureBarrier>(&texBarrier, 1U),
+                             std::span<const BufferBarrier>(&bufBarrier, 1U));
+    REQUIRE(commands.GetRecordedCommandCount() == 1U);
+
+    // Buffer-only batch call form.
+    commands.ResourceBarrier({}, std::span<const BufferBarrier>(&bufBarrier, 1U));
+    REQUIRE(commands.GetRecordedCommandCount() == 2U);
+
+    // Large batch exceeding legacy 64 KiB payload limit (2048 * 32 = 65536 bytes).
+    const std::vector<TextureBarrier> largeBatch(2048U, texBarrier);
+    commands.ResourceBarrier(largeBatch);
+    REQUIRE(commands.GetRecordedCommandCount() == 3U);
+    REQUIRE(commands.End().HasValue());
+
+    // Calling inside render pass (even with empty spans) sets sticky error.
+    commands.Reset();
+    REQUIRE(commands.Begin().HasValue());
+    RenderPassBeginDesc pass{};
+    commands.BeginRenderPass(pass);
+    commands.ResourceBarrier({}, {});
+    commands.EndRenderPass();
+    REQUIRE(commands.End().HasError());
+    REQUIRE(commands.End().GetError().code == ToErrorCode(RhiError::CommandListInvalidState));
+
+    // Reset clears sticky error.
+    commands.Reset();
+    REQUIRE(commands.Begin().HasValue());
+    commands.ResourceBarrier(std::span<const TextureBarrier>(&texBarrier, 1U));
+    REQUIRE(commands.End().HasValue());
 }

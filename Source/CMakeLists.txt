@@ -61,6 +61,7 @@ if(WIN32)
 endif()
 
 set(_mjq_rhi_headers
+    "${CMAKE_CURRENT_SOURCE_DIR}/RHI/Include/MJQ/RHI/Barrier.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/RHI/Include/MJQ/RHI/CommandList.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/RHI/Include/MJQ/RHI/Device.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/RHI/Include/MJQ/RHI/Pipeline.h"

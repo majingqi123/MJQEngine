@@ -5,8 +5,8 @@ ReadWhen: 验收后记录遗留问题、规划重构或阶段 3 打包前复核�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-31
-Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0009, ADR-0011, ADR-0013
+Updated: 2027-01-01
+Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0009, ADR-0011, ADR-0013, ADR-0015
 ---
 
 # MJQEngine 技术债务台账
@@ -27,3 +27,4 @@ Related: ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-
 | TD-0002 | 2026-12-24 | `ADR-0009` / `Resource` | `Source/Resource` / `Renderer` | 无 `TANGENT` 的 glTF 网格暂以 `(1, 0, 0, 1)` 占位，后续 `Renderer` 接入法线贴图时需使用 MikkTSpace 或片元导数切线（已于 2026-12-27 随 `REQ-0012` / `ADR-0011` 以全顶点 `(1, 0, 0, 1)` 哨兵 + 片元偏导切线闭环） | 阶段 2（`Renderer` 模块） | 已解决 |
 | TD-0003 | 2026-12-24 | `ADR-0009` / `Resource` | `Source/Resource` | 1.0 `ResourceManager::DrainEvents` 采用 `std::atomic_flag` 自旋锁，未来引入后台异步加载工作线程时需评估升级为 `std::mutex` 或无锁结构 | 阶段 4（多线程与异步资源加载） | 待处理 |
 | TD-0004 | 2026-12-27 | `REQ-0012` 交付报告 | `Source/RHI` / `Tests/RHI` | 既有 `RHI.RenderPassAndReadback` 在 8×8 离屏目标中心采样 `LineList` 水平绿线失败（`Tests/RHI/RhiOpenGLTests.cpp(118)`），需复核不同 GPU 驱动下的 1px 线段光栅化采样约定（已于 2026-12-31 将 8×8 离屏水平线段由边界 `y=0.0` 调整至 OpenGL 第 3 行像素中心 `y=-0.125` / `y_win=3.5`（经 `ReadbackTexture` 垂直翻转后确定对应第 4 行），消除跨 GPU 驱动菱形退出规则边界歧义并验证静态/共享全量 `ctest` 通过） | 后续 RHI 维护或阶段 3 发布前 | 已解决 |
+| TD-0005 | 2027-01-01 | `ADR-0015` / `REQ-0016` 交付报告 | `Source/Renderer` | 1.1 期轻量 `Render Graph` 仅支持整资源粒度状态跟踪（`kAllMipLevels`/`kAllArrayLayers`/`kWholeBufferSize`），接入 `v1.1` CSM 多层阴影或 IBL 逐面/逐 mip 前须扩展 `(mip, layer)` 粒度跟踪；另 `ForwardPipeline` 的 `End()`/`Submit()` 失败回滚分支暂无端到端故障注入测试（可选后续补齐） | `v1.1` CSM / IBL 接入前 | 待处理 |

@@ -237,6 +237,27 @@ Core::Result<RenderSystem> RenderSystem::Create(const RendererConfig& config) no
         return scratch.GetError();
     }
 
+    auto poolInit = impl->transientPool.Initialize(*allocator, MakeDevicePoolBackend(*config.device));
+    if (!poolInit)
+    {
+        impl->ReleaseFrameScratch();
+        impl->cache.Shutdown();
+        impl->~Impl();
+        allocator->Deallocate(memory, sizeof(Impl), alignof(Impl));
+        return poolInit.GetError();
+    }
+
+    auto graphInit = impl->renderGraph.Initialize(*allocator, config.logger);
+    if (!graphInit)
+    {
+        impl->transientPool.Shutdown();
+        impl->ReleaseFrameScratch();
+        impl->cache.Shutdown();
+        impl->~Impl();
+        allocator->Deallocate(memory, sizeof(Impl), alignof(Impl));
+        return graphInit.GetError();
+    }
+
     RenderSystem system;
     system.m_impl = impl;
     return system;
@@ -330,6 +351,8 @@ void RenderSystem::Shutdown() noexcept
         return;
     }
     Core::Allocator* allocator = m_impl->allocator;
+    m_impl->renderGraph.Shutdown();
+    m_impl->transientPool.Shutdown();
     m_impl->ReleaseFrameScratch();
     m_impl->cache.Shutdown();
     m_impl->~Impl();

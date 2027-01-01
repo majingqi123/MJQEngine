@@ -170,6 +170,7 @@ target_link_libraries(MJQSceneTests
 catch_discover_tests(MJQSceneTests)
 
 add_executable(MJQRendererTests
+    Renderer/RenderGraphCpuTests.cpp
     Renderer/RendererCpuTests.cpp
     Renderer/RendererGpuTests.cpp
 )
@@ -181,7 +182,16 @@ set_target_properties(MJQRendererTests PROPERTIES
 target_include_directories(MJQRendererTests
     PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/Renderer"
+        "${PROJECT_SOURCE_DIR}/Source/Renderer/Src"
 )
+
+if(MJQ_BUILD_SHARED)
+    target_sources(MJQRendererTests
+        PRIVATE
+            "${PROJECT_SOURCE_DIR}/Source/Renderer/Src/RenderGraph.cpp"
+            "${PROJECT_SOURCE_DIR}/Source/Renderer/Src/RenderGraphTransientPool.cpp"
+    )
+endif()
 
 file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}" _mjq_renderer_repo_root)
 target_compile_definitions(MJQRendererTests

@@ -22,6 +22,9 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "RenderGraph.h"
+#include "RenderGraphTransientPool.h"
+
 namespace MJQ::RHI
 {
 class Device;
@@ -358,6 +361,8 @@ struct RenderSystem::Impl
     char shaderPathPrefix[kMaxShaderPathPrefixBytes + 1U]{};
     RendererStats stats{};
     GpuResourceCache cache{};
+    RenderGraphTransientPool transientPool{};
+    RenderGraph renderGraph{};
     RHI::CommandList commandList{};
     ExpandedDraw* expandedDraws = nullptr;
     std::uint32_t* sortIndices = nullptr;

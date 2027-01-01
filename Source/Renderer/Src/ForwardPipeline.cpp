@@ -672,10 +672,62 @@ Core::Result<void> RenderSystem::Impl::RenderForwardFrame(const RenderSceneView&
         }
     }
 
-    commandList.Reset();
-    if (!commandList.Begin())
+    renderGraph.Reset();
+    RgAccess passAccesses[2]{};
+    std::uint32_t passAccessCount = 0U;
+    if (hasSwapChain)
     {
-        return MakeRendererError(RendererError::InternalFailure);
+        auto importedSwapChain = renderGraph.ImportSwapChain(target.swapChain);
+        if (!importedSwapChain)
+        {
+            return importedSwapChain.GetError();
+        }
+        passAccesses[passAccessCount++] = RgAccess{.resource = importedSwapChain.Value(),
+                                                   .state = RHI::ResourceState::ColorAttachment,
+                                                   .isWrite = true,
+                                                   .readsPrevious = false};
+    }
+    else
+    {
+        RHI::TextureDesc colorDesc{};
+        colorDesc.width = target.width;
+        colorDesc.height = target.height;
+        colorDesc.mipLevels = 1U;
+        colorDesc.dimension = RHI::TextureDimension::Tex2D;
+        colorDesc.format = target.colorFormat;
+        colorDesc.usage = RHI::TextureUsage::RenderAttachment;
+        // initialState = Undefined assumes ForwardMainPass begins with LoadOp::Clear; update if LoadOp::Load is added.
+        auto importedColor = renderGraph.ImportTexture(target.colorTexture, colorDesc, RHI::ResourceState::Undefined,
+                                                       false, RHI::ResourceState::Undefined);
+        if (!importedColor)
+        {
+            return importedColor.GetError();
+        }
+        passAccesses[passAccessCount++] = RgAccess{.resource = importedColor.Value(),
+                                                   .state = RHI::ResourceState::ColorAttachment,
+                                                   .isWrite = true,
+                                                   .readsPrevious = false};
+        if (hasDepth)
+        {
+            RHI::TextureDesc depthDesc{};
+            depthDesc.width = target.width;
+            depthDesc.height = target.height;
+            depthDesc.mipLevels = 1U;
+            depthDesc.dimension = RHI::TextureDimension::Tex2D;
+            depthDesc.format = target.depthStencilFormat;
+            depthDesc.usage = RHI::TextureUsage::RenderAttachment;
+            auto importedDepth =
+                renderGraph.ImportTexture(target.depthStencilTexture, depthDesc, RHI::ResourceState::Undefined, false,
+                                          RHI::ResourceState::Undefined);
+            if (!importedDepth)
+            {
+                return importedDepth.GetError();
+            }
+            passAccesses[passAccessCount++] = RgAccess{.resource = importedDepth.Value(),
+                                                       .state = RHI::ResourceState::DepthStencilWrite,
+                                                       .isWrite = true,
+                                                       .readsPrevious = false};
+        }
     }
 
     Core::Math::Vec4 clearLinear = view.camera.clearColor;
@@ -686,247 +738,318 @@ Core::Result<void> RenderSystem::Impl::RenderForwardFrame(const RenderSceneView&
     RHI::ClearColor clearColor{};
     EncodeClearColor(clearLinear, colorSpace, clearColor);
 
-    RHI::RenderPassBeginDesc pass{};
-    if (hasSwapChain)
+    struct ForwardPassData
     {
-        pass.swapChain = target.swapChain;
-        pass.swapChainClearColor = clearColor;
-        pass.swapChainClearDepth.depth = DepthClearValue(clipDepthMode);
-    }
-    else
-    {
-        pass.colorAttachments[0].texture = target.colorTexture;
-        pass.colorAttachments[0].clearValue = clearColor;
-        pass.colorAttachmentCount = 1U;
-        if (hasDepth)
-        {
-            pass.depthStencilAttachment.texture = target.depthStencilTexture;
-            pass.depthStencilAttachment.clearValue.depth = DepthClearValue(clipDepthMode);
-            pass.hasDepthStencil = true;
-        }
-    }
-    commandList.BeginRenderPass(pass);
-    commandList.SetViewport(RHI::Viewport{.x = 0.0F,
-                                          .y = 0.0F,
-                                          .width = static_cast<float>(target.width),
-                                          .height = static_cast<float>(target.height),
-                                          .minDepth = 0.0F,
-                                          .maxDepth = 1.0F});
-    commandList.SetScissor(RHI::ScissorRect{.x = 0, .y = 0, .width = target.width, .height = target.height});
-
-    RHI::GraphicsPipelineHandle lastPipeline{};
-    RHI::BindGroupHandle lastMaterial{};
-    auto bindPipeline = [&](RHI::GraphicsPipelineHandle graphicsPipeline) noexcept
-    {
-        if (graphicsPipeline.raw != lastPipeline.raw)
-        {
-            commandList.SetGraphicsPipeline(graphicsPipeline);
-            commandList.SetBindGroup(0U, cache.group0BindGroup);
-            lastPipeline = graphicsPipeline;
-            lastMaterial = {};
-            ++stats.pipelineSwitchCount;
-        }
+        RenderSystem::Impl* self = nullptr;
+        const RenderSceneView* view = nullptr;
+        const RenderTargetDesc* target = nullptr;
+        RHI::ClearColor clearColor{};
+        bool hasSwapChain = false;
+        bool hasDepth = false;
+        bool cameraMirrored = false;
+        RHI::CompareOp depthCompare = RHI::CompareOp::LessEqual;
+        std::uint32_t opaqueCount = 0U;
+        std::uint32_t blendCount = 0U;
+        const std::uint32_t* blendIndices = nullptr;
+        std::uint32_t depthTestedVertices = 0U;
+        std::uint32_t overlayVertices = 0U;
+        std::uint32_t debugVertexCount = 0U;
+        bool* warnedDraw = nullptr;
     };
-    auto drawOpaqueOrBlend = [&](const ExpandedDraw& draw, std::uint32_t perDrawSlot,
-                                 bool blend) noexcept -> Core::Result<void>
+
+    ForwardPassData passData{.self = this,
+                             .view = &view,
+                             .target = &target,
+                             .clearColor = clearColor,
+                             .hasSwapChain = hasSwapChain,
+                             .hasDepth = hasDepth,
+                             .cameraMirrored = cameraMirrored,
+                             .depthCompare = depthCompare,
+                             .opaqueCount = opaqueCount,
+                             .blendCount = blendCount,
+                             .blendIndices = blendIndices,
+                             .depthTestedVertices = depthTestedVertices,
+                             .overlayVertices = overlayVertices,
+                             .debugVertexCount = debugVertexCount,
+                             .warnedDraw = &warnedDraw};
+
+    auto executeForwardPass = [](void* userData, RHI::CommandList& cmd,
+                                 const RgPassResources&) noexcept -> Core::Result<void>
     {
-        const bool effectiveNeg = cameraMirrored != draw.geomNeg;
-        PipelineKey key{};
-        key.program = PipelineProgram::ForwardPbr;
-        key.cullMode = draw.doubleSided ? RHI::CullMode::Disabled : RHI::CullMode::Back;
-        key.frontFace = effectiveNeg ? RHI::FrontFace::CounterClockwise : RHI::FrontFace::Clockwise;
-        key.blendEnable = blend;
-        key.depthTestEnable = hasDepth;
-        key.depthWriteEnable = hasDepth && !blend;
-        key.depthCompareOp = depthCompare;
-        key.clipDepthMode = clipDepthMode;
-        key.colorFormat = target.colorFormat;
-        key.depthStencilFormat = target.depthStencilFormat;
-        key.topology = RHI::PrimitiveTopology::TriangleList;
-        auto graphicsPipeline = cache.GetOrCreatePipeline(key);
-        if (!graphicsPipeline)
+        auto& data = *static_cast<ForwardPassData*>(userData);
+        RenderSystem::Impl& self = *data.self;
+        const RenderSceneView& sceneView = *data.view;
+        const RenderTargetDesc& rt = *data.target;
+        bool& warned = *data.warnedDraw;
+
+        RHI::RenderPassBeginDesc pass{};
+        if (data.hasSwapChain)
         {
-            if (graphicsPipeline.GetError().code == ToErrorCode(RendererError::CapacityExceeded))
+            pass.swapChain = rt.swapChain;
+            pass.swapChainClearColor = data.clearColor;
+            pass.swapChainClearDepth.depth = DepthClearValue(self.clipDepthMode);
+        }
+        else
+        {
+            pass.colorAttachments[0].texture = rt.colorTexture;
+            pass.colorAttachments[0].clearValue = data.clearColor;
+            pass.colorAttachmentCount = 1U;
+            if (data.hasDepth)
             {
-                ++stats.skippedDrawItemCount;
-                if (!warnedDraw)
-                {
-                    MJQ_LOG_WARNING(logger, "Renderer", "Skipped draw item after pipeline cache overflow");
-                    warnedDraw = true;
-                }
-                return Core::Result<void>::Ok();
+                pass.depthStencilAttachment.texture = rt.depthStencilTexture;
+                pass.depthStencilAttachment.clearValue.depth = DepthClearValue(self.clipDepthMode);
+                pass.hasDepthStencil = true;
             }
-            return graphicsPipeline.GetError();
         }
-        bindPipeline(graphicsPipeline.Value());
-        if (draw.materialBindGroup.raw != lastMaterial.raw)
+        cmd.BeginRenderPass(pass);
+        cmd.SetViewport(RHI::Viewport{.x = 0.0F,
+                                      .y = 0.0F,
+                                      .width = static_cast<float>(rt.width),
+                                      .height = static_cast<float>(rt.height),
+                                      .minDepth = 0.0F,
+                                      .maxDepth = 1.0F});
+        cmd.SetScissor(RHI::ScissorRect{.x = 0, .y = 0, .width = rt.width, .height = rt.height});
+
+        RHI::GraphicsPipelineHandle lastPipeline{};
+        RHI::BindGroupHandle lastMaterial{};
+        auto bindPipeline = [&](RHI::GraphicsPipelineHandle graphicsPipeline) noexcept
         {
-            commandList.SetBindGroup(1U, draw.materialBindGroup);
-            lastMaterial = draw.materialBindGroup;
-            ++stats.materialBindCount;
+            if (graphicsPipeline.raw != lastPipeline.raw)
+            {
+                cmd.SetGraphicsPipeline(graphicsPipeline);
+                cmd.SetBindGroup(0U, self.cache.group0BindGroup);
+                lastPipeline = graphicsPipeline;
+                lastMaterial = {};
+                ++self.stats.pipelineSwitchCount;
+            }
+        };
+        auto skipOnPipelineCapacity = [&](const Core::Error& error) noexcept -> bool
+        {
+            if (error.code != ToErrorCode(RendererError::CapacityExceeded))
+            {
+                return false;
+            }
+            ++self.stats.skippedDrawItemCount;
+            if (!warned)
+            {
+                MJQ_LOG_WARNING(self.logger, "Renderer", "Skipped draw item after pipeline cache overflow");
+                warned = true;
+            }
+            return true;
+        };
+        auto drawOpaqueOrBlend = [&](const ExpandedDraw& draw, std::uint32_t perDrawSlot,
+                                     bool blend) noexcept -> Core::Result<void>
+        {
+            const bool effectiveNeg = data.cameraMirrored != draw.geomNeg;
+            PipelineKey key{};
+            key.program = PipelineProgram::ForwardPbr;
+            key.cullMode = draw.doubleSided ? RHI::CullMode::Disabled : RHI::CullMode::Back;
+            key.frontFace = effectiveNeg ? RHI::FrontFace::CounterClockwise : RHI::FrontFace::Clockwise;
+            key.blendEnable = blend;
+            key.depthTestEnable = data.hasDepth;
+            key.depthWriteEnable = data.hasDepth && !blend;
+            key.depthCompareOp = data.depthCompare;
+            key.clipDepthMode = self.clipDepthMode;
+            key.colorFormat = rt.colorFormat;
+            key.depthStencilFormat = rt.depthStencilFormat;
+            key.topology = RHI::PrimitiveTopology::TriangleList;
+            auto graphicsPipeline = self.cache.GetOrCreatePipeline(key);
+            if (!graphicsPipeline)
+            {
+                if (skipOnPipelineCapacity(graphicsPipeline.GetError()))
+                {
+                    return Core::Result<void>::Ok();
+                }
+                return graphicsPipeline.GetError();
+            }
+            bindPipeline(graphicsPipeline.Value());
+            if (draw.materialBindGroup.raw != lastMaterial.raw)
+            {
+                cmd.SetBindGroup(1U, draw.materialBindGroup);
+                lastMaterial = draw.materialBindGroup;
+                ++self.stats.materialBindCount;
+            }
+            const std::uint32_t dynamicOffset = perDrawSlot * self.cache.perDrawStride;
+            cmd.SetBindGroup(2U, self.cache.perDrawBindGroup, std::span<const std::uint32_t>(&dynamicOffset, 1U));
+            cmd.SetVertexBuffer(0U, draw.vertexBuffer);
+            cmd.SetIndexBuffer(draw.indexBuffer, RHI::IndexType::Uint32);
+            cmd.DrawIndexed(draw.indexCount, 1U, draw.firstIndex, draw.vertexOffset);
+            ++self.stats.drawCallCount;
+            self.stats.triangleCount += draw.indexCount / 3U;
+            return Core::Result<void>::Ok();
+        };
+
+        for (std::uint32_t i = 0U; i < data.opaqueCount; ++i)
+        {
+            auto drawn = drawOpaqueOrBlend(self.expandedDraws[self.sortIndices[i]], i, false);
+            if (!drawn)
+            {
+                return drawn.GetError();
+            }
         }
-        const std::uint32_t dynamicOffset = perDrawSlot * cache.perDrawStride;
-        commandList.SetBindGroup(2U, cache.perDrawBindGroup, std::span<const std::uint32_t>(&dynamicOffset, 1U));
-        commandList.SetVertexBuffer(0U, draw.vertexBuffer);
-        commandList.SetIndexBuffer(draw.indexBuffer, RHI::IndexType::Uint32);
-        commandList.DrawIndexed(draw.indexCount, 1U, draw.firstIndex, draw.vertexOffset);
-        ++stats.drawCallCount;
-        stats.triangleCount += draw.indexCount / 3U;
+
+        if (sceneView.environment.skyboxMode == RenderSkyboxMode::Cubemap)
+        {
+            auto cubemap = self.cache.EnsureCubemap(sceneView.environment.skyboxFaces);
+            if (cubemap)
+            {
+                PipelineKey key{};
+                key.program = PipelineProgram::Skybox;
+                key.cullMode = RHI::CullMode::Disabled;
+                key.frontFace = RHI::FrontFace::Clockwise;
+                key.blendEnable = false;
+                key.depthTestEnable = data.hasDepth;
+                key.depthWriteEnable = false;
+                key.depthCompareOp = data.depthCompare;
+                key.clipDepthMode = self.clipDepthMode;
+                key.colorFormat = rt.colorFormat;
+                key.depthStencilFormat = rt.depthStencilFormat;
+                key.topology = RHI::PrimitiveTopology::TriangleList;
+                auto graphicsPipeline = self.cache.GetOrCreatePipeline(key);
+                if (!graphicsPipeline)
+                {
+                    if (!skipOnPipelineCapacity(graphicsPipeline.GetError()))
+                    {
+                        return graphicsPipeline.GetError();
+                    }
+                }
+                else
+                {
+                    bindPipeline(graphicsPipeline.Value());
+                    cmd.SetBindGroup(1U, cubemap.Value()->bindGroup);
+                    lastMaterial = {};
+                    cmd.Draw(3U);
+                    ++self.stats.drawCallCount;
+                }
+            }
+        }
+
+        for (std::uint32_t i = 0U; i < data.blendCount; ++i)
+        {
+            auto drawn = drawOpaqueOrBlend(self.expandedDraws[data.blendIndices[i]], data.opaqueCount + i, true);
+            if (!drawn)
+            {
+                return drawn.GetError();
+            }
+        }
+
+        if (data.debugVertexCount > 0U)
+        {
+            lastMaterial = {};
+            cmd.SetVertexBuffer(0U, self.cache.debugLineBuffer);
+            if (data.depthTestedVertices > 0U)
+            {
+                PipelineKey key{};
+                key.program = PipelineProgram::DebugLine;
+                key.cullMode = RHI::CullMode::Disabled;
+                key.frontFace = RHI::FrontFace::Clockwise;
+                key.blendEnable = true;
+                key.depthTestEnable = data.hasDepth;
+                key.depthWriteEnable = false;
+                key.depthCompareOp = data.depthCompare;
+                key.clipDepthMode = self.clipDepthMode;
+                key.colorFormat = rt.colorFormat;
+                key.depthStencilFormat = rt.depthStencilFormat;
+                key.topology = RHI::PrimitiveTopology::LineList;
+                auto graphicsPipeline = self.cache.GetOrCreatePipeline(key);
+                if (!graphicsPipeline)
+                {
+                    if (!skipOnPipelineCapacity(graphicsPipeline.GetError()))
+                    {
+                        return graphicsPipeline.GetError();
+                    }
+                }
+                else
+                {
+                    bindPipeline(graphicsPipeline.Value());
+                    cmd.Draw(data.depthTestedVertices);
+                    ++self.stats.drawCallCount;
+                    self.stats.debugLineCount += data.depthTestedVertices / 2U;
+                }
+            }
+            if (data.overlayVertices > 0U)
+            {
+                PipelineKey key{};
+                key.program = PipelineProgram::DebugLine;
+                key.cullMode = RHI::CullMode::Disabled;
+                key.frontFace = RHI::FrontFace::Clockwise;
+                key.blendEnable = true;
+                key.depthTestEnable = false;
+                key.depthWriteEnable = false;
+                key.depthCompareOp = data.depthCompare;
+                key.clipDepthMode = self.clipDepthMode;
+                key.colorFormat = rt.colorFormat;
+                key.depthStencilFormat = rt.depthStencilFormat;
+                key.topology = RHI::PrimitiveTopology::LineList;
+                auto graphicsPipeline = self.cache.GetOrCreatePipeline(key);
+                if (!graphicsPipeline)
+                {
+                    if (!skipOnPipelineCapacity(graphicsPipeline.GetError()))
+                    {
+                        return graphicsPipeline.GetError();
+                    }
+                }
+                else
+                {
+                    bindPipeline(graphicsPipeline.Value());
+                    cmd.SetVertexBuffer(0U, self.cache.debugLineBuffer,
+                                        static_cast<std::uint64_t>(data.depthTestedVertices) * 16ULL);
+                    cmd.Draw(data.overlayVertices);
+                    ++self.stats.drawCallCount;
+                    self.stats.debugLineCount += data.overlayVertices / 2U;
+                }
+            }
+        }
+
+        cmd.EndRenderPass();
         return Core::Result<void>::Ok();
     };
-    auto skipOnPipelineCapacity = [&](const Core::Error& error) noexcept -> bool
-    {
-        if (error.code != ToErrorCode(RendererError::CapacityExceeded))
-        {
-            return false;
-        }
-        ++stats.skippedDrawItemCount;
-        if (!warnedDraw)
-        {
-            MJQ_LOG_WARNING(logger, "Renderer", "Skipped draw item after pipeline cache overflow");
-            warnedDraw = true;
-        }
-        return true;
-    };
 
-    for (std::uint32_t i = 0U; i < opaqueCount; ++i)
+    auto added = renderGraph.AddPass("ForwardMainPass", std::span<const RgAccess>(passAccesses, passAccessCount),
+                                     executeForwardPass, &passData);
+    if (!added)
     {
-        auto drawn = drawOpaqueOrBlend(expandedDraws[sortIndices[i]], i, false);
-        if (!drawn)
-        {
-            commandList.Reset();
-            return drawn.GetError();
-        }
+        return added.GetError();
+    }
+    auto compiled = renderGraph.Compile();
+    if (!compiled)
+    {
+        return compiled.GetError();
+    }
+    auto realized = renderGraph.Realize(transientPool);
+    if (!realized)
+    {
+        return realized.GetError();
     }
 
-    if (view.environment.skyboxMode == RenderSkyboxMode::Cubemap)
+    commandList.Reset();
+    if (!commandList.Begin())
     {
-        auto cubemap = cache.EnsureCubemap(view.environment.skyboxFaces);
-        if (cubemap)
-        {
-            PipelineKey key{};
-            key.program = PipelineProgram::Skybox;
-            key.cullMode = RHI::CullMode::Disabled;
-            key.frontFace = RHI::FrontFace::Clockwise;
-            key.blendEnable = false;
-            key.depthTestEnable = hasDepth;
-            key.depthWriteEnable = false;
-            key.depthCompareOp = depthCompare;
-            key.clipDepthMode = clipDepthMode;
-            key.colorFormat = target.colorFormat;
-            key.depthStencilFormat = target.depthStencilFormat;
-            key.topology = RHI::PrimitiveTopology::TriangleList;
-            auto graphicsPipeline = cache.GetOrCreatePipeline(key);
-            if (!graphicsPipeline)
-            {
-                if (!skipOnPipelineCapacity(graphicsPipeline.GetError()))
-                {
-                    commandList.Reset();
-                    return graphicsPipeline.GetError();
-                }
-            }
-            else
-            {
-                bindPipeline(graphicsPipeline.Value());
-                commandList.SetBindGroup(1U, cubemap.Value()->bindGroup);
-                lastMaterial = {};
-                commandList.Draw(3U);
-                ++stats.drawCallCount;
-            }
-        }
+        transientPool.ResetTouchedSlotsToUndefined();
+        return MakeRendererError(RendererError::InternalFailure);
     }
 
-    for (std::uint32_t i = 0U; i < blendCount; ++i)
+    auto executed = renderGraph.Execute(commandList, transientPool);
+    if (!executed)
     {
-        auto drawn = drawOpaqueOrBlend(expandedDraws[blendIndices[i]], opaqueCount + i, true);
-        if (!drawn)
-        {
-            commandList.Reset();
-            return drawn.GetError();
-        }
+        commandList.Reset();
+        return executed.GetError();
     }
 
-    if (debugVertexCount > 0U)
-    {
-        lastMaterial = {};
-        commandList.SetVertexBuffer(0U, cache.debugLineBuffer);
-        if (depthTestedVertices > 0U)
-        {
-            PipelineKey key{};
-            key.program = PipelineProgram::DebugLine;
-            key.cullMode = RHI::CullMode::Disabled;
-            key.frontFace = RHI::FrontFace::Clockwise;
-            key.blendEnable = true;
-            key.depthTestEnable = hasDepth;
-            key.depthWriteEnable = false;
-            key.depthCompareOp = depthCompare;
-            key.clipDepthMode = clipDepthMode;
-            key.colorFormat = target.colorFormat;
-            key.depthStencilFormat = target.depthStencilFormat;
-            key.topology = RHI::PrimitiveTopology::LineList;
-            auto graphicsPipeline = cache.GetOrCreatePipeline(key);
-            if (!graphicsPipeline)
-            {
-                if (!skipOnPipelineCapacity(graphicsPipeline.GetError()))
-                {
-                    commandList.Reset();
-                    return graphicsPipeline.GetError();
-                }
-            }
-            else
-            {
-                bindPipeline(graphicsPipeline.Value());
-                commandList.Draw(depthTestedVertices);
-                ++stats.drawCallCount;
-                stats.debugLineCount += depthTestedVertices / 2U;
-            }
-        }
-        if (overlayVertices > 0U)
-        {
-            PipelineKey key{};
-            key.program = PipelineProgram::DebugLine;
-            key.cullMode = RHI::CullMode::Disabled;
-            key.frontFace = RHI::FrontFace::Clockwise;
-            key.blendEnable = true;
-            key.depthTestEnable = false;
-            key.depthWriteEnable = false;
-            key.depthCompareOp = depthCompare;
-            key.clipDepthMode = clipDepthMode;
-            key.colorFormat = target.colorFormat;
-            key.depthStencilFormat = target.depthStencilFormat;
-            key.topology = RHI::PrimitiveTopology::LineList;
-            auto graphicsPipeline = cache.GetOrCreatePipeline(key);
-            if (!graphicsPipeline)
-            {
-                if (!skipOnPipelineCapacity(graphicsPipeline.GetError()))
-                {
-                    commandList.Reset();
-                    return graphicsPipeline.GetError();
-                }
-            }
-            else
-            {
-                bindPipeline(graphicsPipeline.Value());
-                commandList.SetVertexBuffer(0U, cache.debugLineBuffer,
-                                            static_cast<std::uint64_t>(depthTestedVertices) * 16ULL);
-                commandList.Draw(overlayVertices);
-                ++stats.drawCallCount;
-                stats.debugLineCount += overlayVertices / 2U;
-            }
-        }
-    }
-
-    commandList.EndRenderPass();
     if (!commandList.End())
     {
+        transientPool.ResetTouchedSlotsToUndefined();
         commandList.Reset();
         return MakeRendererError(RendererError::InternalFailure);
     }
     if (!device->Submit(commandList))
     {
+        transientPool.ResetTouchedSlotsToUndefined();
         commandList.Reset();
         return MakeRendererError(RendererError::SubmitFailed);
     }
+
+    transientPool.AdvanceFrame();
 
     if (debugContext != nullptr)
     {

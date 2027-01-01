@@ -5,8 +5,8 @@ ReadWhen: 使用 Renderer 模块、编写内置 GLSL 着色器，或设计依赖
 Status: Approved
 Owner: MJQ
 Created: 2026-12-27
-Updated: 2026-12-27
-Related: ADR-0011, ADR-0010, ADR-0009, ADR-0008, ADR-0007, ADR-0005, ADR-0004, ADR-0002, ADR-0001, ../SystemArchitecture.md, Core.md, RHI.md, Debug.md, Resource.md, ../../Project/FeatureCapabilities.md, ../../Standards/CodingStandards.md
+Updated: 2027-01-01
+Related: ADR-0015, ADR-0014, ADR-0011, ADR-0010, ADR-0009, ADR-0008, ADR-0007, ADR-0005, ADR-0004, ADR-0002, ADR-0001, ../SystemArchitecture.md, Core.md, RHI.md, Debug.md, Resource.md, ../../Project/FeatureCapabilities.md, ../../Standards/CodingStandards.md
 ---
 
 # Renderer 模块架构与 API 说明
@@ -20,7 +20,7 @@ Related: ADR-0011, ADR-0010, ADR-0009, ADR-0008, ADR-0007, ADR-0005, ADR-0004, A
 - **公共头文件纯洁性**：`Source/Renderer/Include/MJQ/Renderer/**` 保持 100% 纯 ASCII、自包含，不包含 `<windows.h>`、OpenGL 头、第三方头或内部实现头。
 - **ABI 与异常契约**：严格遵守 `ADR-0002` E1（禁用异常与 RTTI，公共 API 与析构/移动全 `noexcept`）与 `ADR-0004` 零 `C4251` 边界（`RenderSystem` 仅含 `Impl* m_impl`；全部公共结构体为纯 POD / 句柄 / 借用原始指针，零 STL 成员）。
 - **1.0 线程契约**：`RenderSystem` 非线程安全，仅由创建并持有 `RHI::Device` 的渲染线程串行调用。`RenderFrame(const RenderSceneView&)` 只录制命令并调用 `Device::Submit`，不调用 `Present`；`ResourceManager::DrainEvents` 在帧初由 `Renderer` 唯一消费。
-- **可扩展管线边界**：启动期通过 `PipelineType` 选择管线（1.0 仅实现 `Forward`；`Deferred` 返回 `UnsupportedPipeline`），不引入 RTTI 或 Render Graph。
+- **可扩展管线边界**：启动期通过 `PipelineType` 选择管线（1.0 仅实现 `Forward`；`Deferred` 返回 `UnsupportedPipeline`），不引入 RTTI。自 `v1.1`（`ADR-0015`）起，模块内部采用轻量声明式 DAG `Render Graph` 与瞬态纹理池编排帧渲染，公共头文件与 `RenderSystem` API 保持 100% 向后兼容。
 
 ## 2. 公共头文件布局
 
@@ -124,8 +124,21 @@ MJQ::Core::Result<void> RenderOnce(MJQ::RHI::Device& device,
 2. 1.0 采用单线程单缓冲每帧 `UpdateBuffer`（`PerFrame`/`PerDraw`/`Debug`），引入独立渲染线程或 Vulkan/DX12 多帧并发时需扩展为 N 帧环缓冲。
 3. 1.0 不包含延迟渲染、阴影、IBL、独立 HDR 后处理链与任意用户自定义 Shader 动态反射。
 
-## 9. 审批记录
+## 9. 内部轻量 `Render Graph`（`v1.1`，`ADR-0015`）
+
+- **定位与位置**：`Source/Renderer/Src/RenderGraph.{h,cpp}` 与 `RenderGraphTransientPool.{h,cpp}` 为 Layer 3 `Renderer` 内部基础设施（零公共头文件改动、零虚函数、零 `std::function`、零异常/RTTI、零新增第三方库，通过 `Core::Allocator*` 预分配实现稳态零堆分配）。
+- **核心契约**：
+  - 帧图不跨帧缓存，每帧固定执行 `Reset() → Setup → Compile() → Realize() → Execute()`。
+  - **依赖与剔除**：上限 `kMaxRenderGraphPasses <= 64U`，声明顺序隐式版本化，双 `uint64_t[64]` 位矩阵（`orderAdj` 记录 RAW/WAR/WAW，`dataDepAdj` 记录 RAW 与 `readsPrevious` 读改写 WAW）；写任意 `External` / `SwapChain` 为存活根，`hasSideEffect` 仅用于无外部资源输出 Pass；确定性 Kahn 拓扑排序（`std::countr_zero` 声明序号最小优先 tie-break）；成环输出涉及 Pass `debugName`（须静态存储期）。
+  - **自动 `ResourceBarrier` 推导**：`Compile()` 阶段提前复用 `ADR-0014` Usage/Format 白名单校验；`RenderGraph` 在 Pass 回调前于 Pass 外批量发射 `CommandList::ResourceBarrier(...)`（回调内禁调）；保留写→写（WAW）同态 Barrier，过滤 `SwapChain`，支持外部显式 `hasFinalState` 与全剔除 epilogue。
+  - **瞬态纹理池**：通过 `RgPoolBackend` 解耦 `RHI::Device`；跨帧按精确规格池化复用，帧内同规格不重叠（且后继首访必为写）复用同一逻辑槽位；默认 `maxIdleFrames = 4`、`maxPooledTextures = 32`（优先淘汰不同规格最久空闲槽，全占用返回 `CapacityExceeded`）。
+  - **失败零泄漏与状态安全**：`Realize()` 借出失败立即整体回滚（零半录制命令）；`Execute()` 回调失败或随后的 `End()` / `Submit()` 失败均调用 `ResetTouchedSlotsToUndefined()`（并清除 `touchedThisFrame`），且调用方须 `commandList.Reset()`。
+- **`ForwardPipeline` 迁移与图外上传约定**：`RenderForwardFrame` 通过 `"ForwardMainPass"` 执行（`LoadOp::Clear`、`initialState = Undefined`、因 1.0 `RenderTargetDesc` 不含 `TextureUsage` 故离屏目标 `hasFinalState = false`）；帧初 `UpdateBuffer`（`PerFrame`/`PerDraw`/`Debug`）视为恒处于只读就绪态，暂不入图。
+- **1.1 已知限制**：仅支持整资源粒度（接入 CSM 多层阴影或 IBL 逐面/逐 mip 前须扩展 `(mip, layer)` 跟踪，见 `TD-0005`）；暂不提供瞬态 Buffer 池（保留 `ImportBuffer` 状态跟踪）与物理内存堆 aliasing。
+
+## 10. 审批记录
 
 | 日期 | 内容 |
 |---|---|
 | 2026-12-27 | 初版批准（随 `REQ-0012` / `PROP-0012` v3 / `ADR-0011` 验收通过生效）。 |
+| 2027-01-01 | 增补 §9 内部轻量 `Render Graph` 与瞬态纹理池说明（随 `REQ-0016` / `ADR-0015` 验收通过生效）。 |

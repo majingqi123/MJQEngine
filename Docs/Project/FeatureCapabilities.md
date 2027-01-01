@@ -6,7 +6,7 @@ Status: Approved
 Owner: MJQ
 Created: 2026-12-17
 Updated: 2027-01-01
-Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0013, ADR-0014
+Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0013, ADR-0014, ADR-0015
 ---
 
 # MJQEngine 功能实现现状
@@ -46,3 +46,4 @@ Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/Docume
 | 能力 | 对应里程碑与规划 | 当前状态 |
 |---|---|---|
 | RHI 显式 Resource Barrier 与资源状态抽象 | `v1.1`（`Roadmap.md` §3.1） | **已实现**（2027-01-01 `REQ-0015` 验收通过，`ADR-0014`、`RHI.md`；纯 POD `Barrier.h`、`CommandList::ResourceBarrier`、O(n) 白名单预校验与 OpenGL 4.3/4.5+ 保守 `glMemoryBarrier`） |
+| Renderer 轻量 Render Graph 与瞬态纹理池 | `v1.1`（`Roadmap.md` §3.1） | **已实现**（2027-01-01 `REQ-0016` 验收通过，`ADR-0015`、`Renderer.md`；内部声明式 DAG、双位矩阵、`Compile/Realize/Execute` 三阶段、逻辑句柄瞬态纹理池、自动 RHI `ResourceBarrier` 推导与 `ForwardPipeline` 无回归迁入） |

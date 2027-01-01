@@ -162,6 +162,10 @@ set(_mjq_renderer_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/GpuResourceCache.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RendererError.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RendererInternal.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RenderGraph.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RenderGraph.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RenderGraphTransientPool.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RenderGraphTransientPool.h"
     "${CMAKE_CURRENT_SOURCE_DIR}/Renderer/Src/RenderSystem.cpp"
 )
 

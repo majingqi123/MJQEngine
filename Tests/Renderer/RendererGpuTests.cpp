@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "RenderGraph.h"
+#include "RenderGraphTransientPool.h"
 #include "RendererTestSupport.h"
 
 namespace
@@ -1156,4 +1158,282 @@ TEST_CASE("Pipeline cache overflow skips draws without failing the frame", "[Ren
     }
     REQUIRE(sawSkip);
     REQUIRE(renderer.GetStats().cachedPipelineCount <= 16U);
+}
+
+namespace
+{
+struct GpuClearPassData
+{
+    MJQ::Renderer::RgResourceId target{};
+    MJQ::RHI::ClearColor color{};
+};
+
+MJQ::Core::Result<void> ClearTexturePass(void* userData, MJQ::RHI::CommandList& cmd,
+                                         const MJQ::Renderer::RgPassResources& resources) noexcept
+{
+    const auto& data = *static_cast<const GpuClearPassData*>(userData);
+    MJQ::RHI::RenderPassBeginDesc pass{};
+    pass.colorAttachments[0].texture = resources.GetTexture(data.target);
+    pass.colorAttachments[0].loadOp = MJQ::RHI::LoadOp::Clear;
+    pass.colorAttachments[0].storeOp = MJQ::RHI::StoreOp::Store;
+    pass.colorAttachments[0].clearValue = data.color;
+    pass.colorAttachmentCount = 1U;
+    cmd.BeginRenderPass(pass);
+    cmd.EndRenderPass();
+    return MJQ::Core::Result<void>::Ok();
+}
+
+struct GpuBlitPassData
+{
+    MJQ::Renderer::RgResourceId source{};
+    MJQ::Renderer::RgResourceId destination{};
+    MJQ::RHI::BindGroupLayoutHandle layout{};
+    MJQ::RHI::SamplerHandle sampler{};
+    MJQ::RHI::GraphicsPipelineHandle pipeline{};
+    MJQ::RHI::Device* device = nullptr;
+    MJQ::RHI::BindGroupHandle createdBindGroup{};
+    std::uint32_t size = 16U;
+};
+
+MJQ::Core::Result<void> BlitTexturePass(void* userData, MJQ::RHI::CommandList& cmd,
+                                        const MJQ::Renderer::RgPassResources& resources) noexcept
+{
+    auto& data = *static_cast<GpuBlitPassData*>(userData);
+    MJQ::RHI::BindGroupEntry entry{};
+    entry.binding = 0U;
+    entry.texture = resources.GetTexture(data.source);
+    entry.sampler = data.sampler;
+    MJQ::RHI::BindGroupDesc bgDesc{};
+    bgDesc.layout = data.layout;
+    bgDesc.entries[0] = entry;
+    bgDesc.entryCount = 1U;
+    auto bg = data.device->CreateBindGroup(bgDesc);
+    if (!bg)
+    {
+        return bg.GetError();
+    }
+    data.createdBindGroup = bg.Value();
+
+    MJQ::RHI::RenderPassBeginDesc pass{};
+    pass.colorAttachments[0].texture = resources.GetTexture(data.destination);
+    pass.colorAttachments[0].loadOp = MJQ::RHI::LoadOp::Clear;
+    pass.colorAttachments[0].storeOp = MJQ::RHI::StoreOp::Store;
+    pass.colorAttachments[0].clearValue = {0.0F, 0.0F, 0.0F, 1.0F};
+    pass.colorAttachmentCount = 1U;
+    cmd.BeginRenderPass(pass);
+    cmd.SetViewport(MJQ::RHI::Viewport{.x = 0.0F,
+                                       .y = 0.0F,
+                                       .width = static_cast<float>(data.size),
+                                       .height = static_cast<float>(data.size),
+                                       .minDepth = 0.0F,
+                                       .maxDepth = 1.0F});
+    cmd.SetScissor(MJQ::RHI::ScissorRect{.x = 0, .y = 0, .width = data.size, .height = data.size});
+    cmd.SetGraphicsPipeline(data.pipeline);
+    cmd.SetBindGroup(0U, bg.Value());
+    cmd.Draw(3U);
+    cmd.EndRenderPass();
+    return MJQ::Core::Result<void>::Ok();
+}
+
+MJQ::Core::Result<void> IllegalBarrierInsidePass(void* userData, MJQ::RHI::CommandList& cmd,
+                                                 const MJQ::Renderer::RgPassResources& resources) noexcept
+{
+    const auto& targetId = *static_cast<const MJQ::Renderer::RgResourceId*>(userData);
+    const MJQ::RHI::TextureHandle tex = resources.GetTexture(targetId);
+    MJQ::RHI::RenderPassBeginDesc pass{};
+    pass.colorAttachments[0].texture = tex;
+    pass.colorAttachments[0].loadOp = MJQ::RHI::LoadOp::Clear;
+    pass.colorAttachments[0].storeOp = MJQ::RHI::StoreOp::Store;
+    pass.colorAttachmentCount = 1U;
+    cmd.BeginRenderPass(pass);
+    const MJQ::RHI::TextureBarrier bad{.texture = tex,
+                                       .beforeState = MJQ::RHI::ResourceState::ColorAttachment,
+                                       .afterState = MJQ::RHI::ResourceState::ShaderRead};
+    cmd.ResourceBarrier({&bad, 1U});
+    cmd.EndRenderPass();
+    return MJQ::Core::Result<void>::Ok();
+}
+
+void RunRenderGraphGpuSuite(MJQ::RHI::OpenGLVersion glVersion)
+{
+    auto device = MjqRendererTest::CreateDeviceOrSkip(glVersion);
+    constexpr std::uint32_t kSize = 16U;
+    constexpr char kBlitVert[] = R"(
+#version 430 core
+out vec2 v_Uv;
+void main()
+{
+    vec2 pos = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+    v_Uv = pos * 0.5 + 0.5;
+    gl_Position = vec4(pos, 0.0, 1.0);
+}
+)";
+    constexpr char kBlitFrag[] = R"(
+#version 430 core
+layout(binding = 0) uniform sampler2D u_Src;
+in vec2 v_Uv;
+out vec4 o_Color;
+void main()
+{
+    o_Color = texture(u_Src, v_Uv);
+}
+)";
+    auto vs = device.CreateShader(MJQ::RHI::ShaderDesc{.stage = MJQ::RHI::ShaderStage::Vertex,
+                                                       .format = MJQ::RHI::ShaderFormat::GlslSource,
+                                                       .code = reinterpret_cast<const std::byte*>(kBlitVert),
+                                                       .codeSize = sizeof(kBlitVert) - 1U});
+    auto fs = device.CreateShader(MJQ::RHI::ShaderDesc{.stage = MJQ::RHI::ShaderStage::Fragment,
+                                                       .format = MJQ::RHI::ShaderFormat::GlslSource,
+                                                       .code = reinterpret_cast<const std::byte*>(kBlitFrag),
+                                                       .codeSize = sizeof(kBlitFrag) - 1U});
+    REQUIRE(vs.HasValue());
+    REQUIRE(fs.HasValue());
+
+    MJQ::RHI::BindGroupLayoutEntry layoutEntry{};
+    layoutEntry.binding = 0U;
+    layoutEntry.type = MJQ::RHI::BindingType::TextureSampler;
+    layoutEntry.visibility = MJQ::RHI::ShaderStage::Fragment;
+    MJQ::RHI::BindGroupLayoutDesc layoutDesc{};
+    layoutDesc.entries[0] = layoutEntry;
+    layoutDesc.entryCount = 1U;
+    auto layout = device.CreateBindGroupLayout(layoutDesc);
+    auto sampler = device.CreateSampler(MJQ::RHI::SamplerDesc{});
+    REQUIRE(layout.HasValue());
+    REQUIRE(sampler.HasValue());
+
+    MJQ::RHI::GraphicsPipelineDesc psoDesc{};
+    psoDesc.vertexShader = vs.Value();
+    psoDesc.fragmentShader = fs.Value();
+    psoDesc.bindGroupLayouts[0] = layout.Value();
+    psoDesc.bindGroupLayoutCount = 1U;
+    psoDesc.colorFormats[0] = MJQ::RHI::Format::RGBA8Unorm;
+    psoDesc.colorFormatCount = 1U;
+    psoDesc.depthStencil.depthTestEnable = false;
+    psoDesc.depthStencil.depthWriteEnable = false;
+    psoDesc.rasterizer.cullMode = MJQ::RHI::CullMode::Disabled;
+    auto pipeline = device.CreateGraphicsPipeline(psoDesc);
+    REQUIRE(pipeline.HasValue());
+
+    MJQ::RHI::TextureDesc extDesc{};
+    extDesc.width = kSize;
+    extDesc.height = kSize;
+    extDesc.mipLevels = 1U;
+    extDesc.dimension = MJQ::RHI::TextureDimension::Tex2D;
+    extDesc.format = MJQ::RHI::Format::RGBA8Unorm;
+    using MJQ::Core::operator|;
+    extDesc.usage = MJQ::RHI::TextureUsage::RenderAttachment | MJQ::RHI::TextureUsage::Sampled;
+    auto outColorRed = device.CreateTexture(extDesc);
+    auto outColorGreen = device.CreateTexture(extDesc);
+    REQUIRE(outColorRed.HasValue());
+    REQUIRE(outColorGreen.HasValue());
+
+    MJQ::Core::SystemAllocator allocator;
+    MJQ::Renderer::RenderGraphTransientPool pool;
+    REQUIRE(pool.Initialize(allocator, MJQ::Renderer::MakeDevicePoolBackend(device)).HasValue());
+    MJQ::Renderer::RenderGraph graph;
+    REQUIRE(graph.Initialize(allocator, nullptr).HasValue());
+
+    // G01 & G02: Two non-overlapping transient textures share one logical slot; separate outputs verify both colors.
+    auto t0 = graph.CreateTransientTexture(extDesc);
+    auto t1 = graph.CreateTransientTexture(extDesc);
+    auto outRedId = graph.ImportTexture(outColorRed.Value(), extDesc, MJQ::RHI::ResourceState::Undefined);
+    auto outGreenId = graph.ImportTexture(outColorGreen.Value(), extDesc, MJQ::RHI::ResourceState::Undefined);
+    REQUIRE(t0.HasValue());
+    REQUIRE(t1.HasValue());
+    REQUIRE(outRedId.HasValue());
+    REQUIRE(outGreenId.HasValue());
+
+    GpuClearPassData clearRed{.target = t0.Value(), .color = {1.0F, 0.0F, 0.0F, 1.0F}};
+    GpuClearPassData clearGreen{.target = t1.Value(), .color = {0.0F, 1.0F, 0.0F, 1.0F}};
+    GpuBlitPassData blit0{.source = t0.Value(),
+                          .destination = outRedId.Value(),
+                          .layout = layout.Value(),
+                          .sampler = sampler.Value(),
+                          .pipeline = pipeline.Value(),
+                          .device = &device,
+                          .size = kSize};
+    GpuBlitPassData blit1{.source = t1.Value(),
+                          .destination = outGreenId.Value(),
+                          .layout = layout.Value(),
+                          .sampler = sampler.Value(),
+                          .pipeline = pipeline.Value(),
+                          .device = &device,
+                          .size = kSize};
+
+    const MJQ::Renderer::RgAccess p0A{
+        .resource = t0.Value(), .state = MJQ::RHI::ResourceState::ColorAttachment, .isWrite = true};
+    const MJQ::Renderer::RgAccess p1A[2] = {
+        {.resource = t0.Value(), .state = MJQ::RHI::ResourceState::ShaderRead, .isWrite = false},
+        {.resource = outRedId.Value(), .state = MJQ::RHI::ResourceState::ColorAttachment, .isWrite = true}};
+    const MJQ::Renderer::RgAccess p2A{
+        .resource = t1.Value(), .state = MJQ::RHI::ResourceState::ColorAttachment, .isWrite = true};
+    const MJQ::Renderer::RgAccess p3A[2] = {
+        {.resource = t1.Value(), .state = MJQ::RHI::ResourceState::ShaderRead, .isWrite = false},
+        {.resource = outGreenId.Value(), .state = MJQ::RHI::ResourceState::ColorAttachment, .isWrite = true}};
+
+    REQUIRE(graph.AddPass("ClearRed", {&p0A, 1U}, &ClearTexturePass, &clearRed).HasValue());
+    REQUIRE(graph.AddPass("BlitRed", p1A, &BlitTexturePass, &blit0).HasValue());
+    REQUIRE(graph.AddPass("ClearGreen", {&p2A, 1U}, &ClearTexturePass, &clearGreen).HasValue());
+    REQUIRE(graph.AddPass("BlitGreen", p3A, &BlitTexturePass, &blit1).HasValue());
+
+    REQUIRE(graph.Compile().HasValue());
+    REQUIRE(graph.GetLogicalSlotCount() == 1U);
+    REQUIRE(graph.GetTransientLogicalSlot(t0.Value()) == graph.GetTransientLogicalSlot(t1.Value()));
+    const auto clearGreenBarriers = graph.GetPassLogicalBarriers(2U);
+    REQUIRE(clearGreenBarriers.size() == 1U);
+    REQUIRE(clearGreenBarriers[0].beforeState == MJQ::RHI::ResourceState::ShaderRead);
+    REQUIRE(clearGreenBarriers[0].afterState == MJQ::RHI::ResourceState::ColorAttachment);
+    REQUIRE(graph.Realize(pool).HasValue());
+
+    auto cmdRes = MJQ::RHI::CommandList::Create(&allocator);
+    REQUIRE(cmdRes.HasValue());
+    MJQ::RHI::CommandList cmd = static_cast<MJQ::RHI::CommandList&&>(cmdRes.Value());
+    REQUIRE(cmd.Begin().HasValue());
+    REQUIRE(graph.Execute(cmd, pool).HasValue());
+    REQUIRE(cmd.End().HasValue());
+    REQUIRE(device.Submit(cmd).HasValue());
+    pool.AdvanceFrame();
+
+    const auto redPixels = MjqRendererTest::ReadbackRgba8(device, outColorRed.Value(), kSize, kSize);
+    MjqRendererTest::RequirePixelNear(redPixels, kSize, kSize / 2U, kSize / 2U, 255U, 0U, 0U, 10U);
+    const auto greenPixels = MjqRendererTest::ReadbackRgba8(device, outColorGreen.Value(), kSize, kSize);
+    MjqRendererTest::RequirePixelNear(greenPixels, kSize, kSize / 2U, kSize / 2U, 0U, 255U, 0U, 10U);
+
+    // G03: Illegal ResourceBarrier inside BeginRenderPass triggers sticky CommandListInvalidState.
+    graph.Reset();
+    auto badId = graph.ImportTexture(outColorGreen.Value(), extDesc, MJQ::RHI::ResourceState::Undefined);
+    const MJQ::Renderer::RgAccess badA{
+        .resource = badId.Value(), .state = MJQ::RHI::ResourceState::ColorAttachment, .isWrite = true};
+    REQUIRE(graph.AddPass("IllegalBarrier", {&badA, 1U}, &IllegalBarrierInsidePass, &badId.Value()).HasValue());
+    REQUIRE(graph.Compile().HasValue());
+    REQUIRE(graph.Realize(pool).HasValue());
+    cmd.Reset();
+    REQUIRE(cmd.Begin().HasValue());
+    REQUIRE(graph.Execute(cmd, pool).HasValue());
+    REQUIRE(!cmd.End());
+
+    device.DestroyBindGroup(blit0.createdBindGroup);
+    device.DestroyBindGroup(blit1.createdBindGroup);
+    graph.Shutdown();
+    pool.Shutdown();
+    device.DestroyTexture(outColorGreen.Value());
+    device.DestroyTexture(outColorRed.Value());
+    device.DestroyGraphicsPipeline(pipeline.Value());
+    device.DestroySampler(sampler.Value());
+    device.DestroyBindGroupLayout(layout.Value());
+    device.DestroyShader(fs.Value());
+    device.DestroyShader(vs.Value());
+}
+} // namespace
+
+TEST_CASE("RenderGraph G01-G03 multi-pass barrier, slot reuse, and illegal in-pass barrier (GL43)",
+          "[Renderer][RenderGraph][GPU]")
+{
+    RunRenderGraphGpuSuite(MJQ::RHI::OpenGLVersion::GL43);
+}
+
+TEST_CASE("RenderGraph G01-G03 multi-pass barrier, slot reuse, and illegal in-pass barrier (GL45)",
+          "[Renderer][RenderGraph][GPU]")
+{
+    RunRenderGraphGpuSuite(MJQ::RHI::OpenGLVersion::GL45);
 }

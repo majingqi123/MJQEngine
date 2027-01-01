@@ -1,5 +1,6 @@
 #pragma once
 
+#include <MJQ/RHI/Barrier.h>
 #include <MJQ/RHI/CommandList.h>
 #include <MJQ/RHI/Device.h>
 #include <MJQ/RHI/Pipeline.h>

@@ -8,7 +8,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 
 **当前阶段：阶段 3（1.0 发布 — `v1.0.0` 发布收口）。** 阶段 0 与阶段 1 工程底座与核心 `ADR-0001`～`ADR-0004` 均已批准合并；阶段 2 已完成全部 8 个运行时模块：Layer 0 Core（`ADR-0005`）、Layer 1 Platform（`ADR-0006`）、Layer 1 RHI（`ADR-0007`）、Layer 2 Debug（`ADR-0008`）、Layer 2 Resource（`ADR-0009`）、Layer 3 Scene（`ADR-0010`）、Layer 3 Renderer（`ADR-0011`）与 Layer 4 Runtime（`ADR-0012`，含 `Examples/SkyboxApp`）。`REQ-0014`（`ADR-0013`）、`TD-0004` 与 1.0 完成标准全部 5 项（含 AI 零源码依赖示例应用验证）均已达成。
 
-**当前任务：等待负责人提出下一个需求。**（最近完成：MJQEngine `v1.0.0` 发布收口 — 补齐 MIT `LICENSE`、导出 MSVC `/Zc:preprocessor`、升版 `1.0.0` 并归档 `AiValidationReport.md`。）
+**当前任务：`REQ-0016`（L 级，Layer 3 `Renderer` 轻量 `Render Graph`）— 待 `REQ-0015` 合并至 `main` 后同步切分支并进入阶段 1 需求确认。**（最近完成：`REQ-0015` L 级，RHI 显式 Resource Barrier 与资源状态抽象，`ADR-0014`，已验收通过。）
 
 ## 2. 开始任何任务前
 
@@ -96,6 +96,7 @@ MJQEngine 是一个从零开发的通用实时 3D 引擎运行时（C++20 + CMak
 | `Docs/Decisions/ADR-0011-RendererModule.md` | 确定 MJQEngine Layer 3 Renderer 模块的显式 RenderSystem（Impl*）、扁平只读帧快照 RenderSceneView、管线无关 GpuResourceCache、分频 BindGroup 前向 PBR 管线、确定性哨兵偏导切线（闭环 TD-0002）与三类目标色彩空间契约（纯 C++20 + GLSL 430 core 零第三方库） | 设计或实现 Renderer 模块、编写内置 GLSL 着色器，以及上层 Runtime/应用层对接 RenderSceneView、程序化网格、标准材质或渲染目标时 |
 | `Docs/Decisions/ADR-0012-RuntimeModule.md` | 确定 MJQEngine Layer 4 Runtime 模块的显式不透明 EngineContext（Impl*）、方式 A 托管入口 Run、预分配 SceneFrameExtractor、headless 离屏闭环与 <MJQ/Engine.h> 聚合头方案（纯 C++20 零第三方库） | 设计或实现 Runtime 模块，以及上层应用通过 <MJQ/Engine.h> 对接 EngineConfig、EngineContext、Application 与主循环时 |
 | `Docs/Decisions/ADR-0013-SdkPackagingAndTemplate.md` | 确定采用增强 CMakePackageConfigHelpers 导出、纯标准库 Scripts/PackageSdk.py 双形态打包、Templates/SkyboxTemplate/ 与 Docs/SDK/ 交付 1.0 SDK 并闭环 TD-0001 | 维护 SDK 打包脚本、CMake 包导出、项目模板或 SDK 配套文档时 |
+| `Docs/Decisions/ADR-0014-RhiResourceBarrier.md` | 确定在 Layer 1 RHI 引入高层语义 ResourceState、独立 Barrier.h 与批量 CommandList::ResourceBarrier 原语，在 OpenGL 4.3/4.5+ 双路径以 O(n) 白名单预校验与保守 glMemoryBarrier 落地，零隐式状态机 | 设计或实现 RHI Barrier、Render Graph、Vulkan 或 DirectX 12 后端同步与资源状态转换时 |
 | `Docs/Environment/BuildAndRun.md` | 从零配置 MJQEngine 开发环境（VS 2022、Python .venv、IDE 格式化）、使用 CMakePresets 构建与测试、安装与 ConsumerTest 验证及外部调试入口挂载步骤 | 首次搭建开发环境、执行本地配置/编译/测试/安装、配置外部调试项目或排查常见构建问题时 |
 | `Docs/Environment/EnvironmentRequirements.md` | 定义开发、构建、测试和 CI 所需的工具与版本要求 | 配置新的开发机器时；新增或升级开发工具时；环境相关的构建或测试失败时 |
 | `Docs/Project/FeatureCapabilities.md` | 如实记录 MJQEngine 当前已验证的工程基础能力与尚未实现的 1.0 目标业务模块 | 评估当前引擎实际具备哪些功能、核对模块实现进度或避免误判已规划文档为已实现功能时 |

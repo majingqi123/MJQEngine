@@ -1,6 +1,7 @@
 #pragma once
 
 #include <MJQ/Core/Memory.h>
+#include <MJQ/RHI/Barrier.h>
 #include <MJQ/RHI/Pipeline.h>
 #include <MJQ/RHI/RenderPass.h>
 #include <MJQ/RHI/RhiHandles.h>
@@ -26,13 +27,22 @@ enum class CommandOpcode : std::uint16_t
     Draw = 9,
     DrawIndexed = 10,
     BeginDebugGroup = 11,
-    EndDebugGroup = 12
+    EndDebugGroup = 12,
+    ResourceBarrier = 13
 };
 
 struct CommandHeader
 {
     CommandOpcode opcode = CommandOpcode::EndRenderPass;
-    std::uint16_t payloadBytes = 0U;
+    std::uint16_t reserved = 0U;
+    std::uint32_t payloadBytes = 0U;
+};
+static_assert(sizeof(CommandHeader) == 8U);
+
+struct ResourceBarrierPayload
+{
+    std::uint32_t textureBarrierCount = 0U;
+    std::uint32_t bufferBarrierCount = 0U;
 };
 
 struct SetBindGroupPayload
@@ -101,6 +111,8 @@ public:
     [[nodiscard]] bool WriteDrawIndexed(const DrawIndexedPayload& payload) noexcept;
     [[nodiscard]] bool WriteBeginDebugGroup(std::string_view label) noexcept;
     [[nodiscard]] bool WriteEndDebugGroup() noexcept;
+    [[nodiscard]] bool WriteResourceBarrier(std::span<const TextureBarrier> textureBarriers,
+                                            std::span<const BufferBarrier> bufferBarriers) noexcept;
 
     [[nodiscard]] const std::byte* GetData() const noexcept
     {
@@ -118,7 +130,7 @@ public:
     }
 
 private:
-    [[nodiscard]] bool WriteCommand(CommandOpcode opcode, const void* payload, std::uint16_t payloadBytes) noexcept;
+    [[nodiscard]] bool WriteCommand(CommandOpcode opcode, const void* payload, std::uint32_t payloadBytes) noexcept;
     [[nodiscard]] bool WriteBytes(const void* data, std::size_t sizeBytes) noexcept;
 
     Core::Allocator* m_allocator = nullptr;

@@ -4,6 +4,7 @@
 #include <MJQ/Core/Result.h>
 #include <MJQ/Core/Types.h>
 #include <MJQ/EngineExport.h>
+#include <MJQ/RHI/Barrier.h>
 #include <MJQ/RHI/Pipeline.h>
 #include <MJQ/RHI/RenderPass.h>
 #include <MJQ/RHI/RhiError.h>
@@ -98,6 +99,21 @@ public:
      * @note Errors: Misuse sets sticky CommandListInvalidState; noexcept.
      */
     void EndRenderPass() noexcept;
+
+    /**
+     * @brief Records a batch of explicit texture and buffer state transitions outside a render pass.
+     *
+     * For buffer-only barriers, pass an empty first span: ResourceBarrier({}, bufferBarriers).
+     * State validation (Recording and outside any render pass) runs before checking for empty spans,
+     * so calling with empty spans while not recording or inside a render pass still sets sticky
+     * CommandListInvalidState. When valid and both spans are empty, the call is a no-op.
+     *
+     * @param textureBarriers Texture barrier batch; borrowed only for this call.
+     * @param bufferBarriers Buffer barrier batch; borrowed only for this call.
+     * @note Errors: Misuse or encoding overflow/OOM sets sticky CommandListInvalidState; noexcept.
+     */
+    void ResourceBarrier(std::span<const TextureBarrier> textureBarriers,
+                         std::span<const BufferBarrier> bufferBarriers = {}) noexcept;
 
     /**
      * @brief Records a viewport using a top-left origin.

@@ -5,8 +5,8 @@ ReadWhen: 评估当前引擎实际具备哪些功能、核对模块实现进度�
 Status: Approved
 Owner: MJQ
 Created: 2026-12-17
-Updated: 2026-12-31
-Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0013
+Updated: 2027-01-01
+Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/DocumentationRules.md, ADR-0001, ADR-0002, ADR-0003, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0013, ADR-0014
 ---
 
 # MJQEngine 功能实现现状
@@ -40,3 +40,9 @@ Related: ../Project/Scope.md, ../Project/ProjectOverview.md, ../Standards/Docume
 | Runtime | 引擎初始化、主循环、应用程序入口、模块生命周期 | **已实现**（2026-12-27 REQ-0013 验收通过，`ADR-0012`、`Runtime.md`） |
 | Debug | 性能统计、调试绘制、调试信息输出 | **已实现**（2026-12-23 REQ-0009 验收通过，`ADR-0008`、`Debug.md`） |
 | SDK | 1.0 完整 SDK 打包与天空盒项目模板 | **已实现**（2026-12-31 REQ-0014 验收通过，`ADR-0013`，已交付静态/共享双形态 SDK 打包、`SkyboxTemplate` 与 `Docs/SDK/`） |
+
+## 3. 阶段 4（`v1.1+`）演进能力实现进度
+
+| 能力 | 对应里程碑与规划 | 当前状态 |
+|---|---|---|
+| RHI 显式 Resource Barrier 与资源状态抽象 | `v1.1`（`Roadmap.md` §3.1） | **已实现**（2027-01-01 `REQ-0015` 验收通过，`ADR-0014`、`RHI.md`；纯 POD `Barrier.h`、`CommandList::ResourceBarrier`、O(n) 白名单预校验与 OpenGL 4.3/4.5+ 保守 `glMemoryBarrier`） |

@@ -25,7 +25,8 @@ enum class RhiError : std::uint32_t
     ResourceLimitExceeded = 522,
     DeviceLost = 523,
     UnsupportedClipDepthMode = 524,
-    IncompatiblePipeline = 525
+    IncompatiblePipeline = 525,
+    InvalidBarrier = 526
 };
 
 /**

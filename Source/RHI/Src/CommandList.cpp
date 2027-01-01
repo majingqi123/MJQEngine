@@ -128,7 +128,7 @@ bool CommandEncoder::WriteBytes(const void* data, std::size_t sizeBytes) noexcep
     return true;
 }
 
-bool CommandEncoder::WriteCommand(CommandOpcode opcode, const void* payload, std::uint16_t payloadBytes) noexcept
+bool CommandEncoder::WriteCommand(CommandOpcode opcode, const void* payload, std::uint32_t payloadBytes) noexcept
 {
     const CommandHeader header{.opcode = opcode, .payloadBytes = payloadBytes};
     if (!WriteBytes(&header, sizeof(header)))
@@ -145,7 +145,7 @@ bool CommandEncoder::WriteCommand(CommandOpcode opcode, const void* payload, std
 
 bool CommandEncoder::WriteBeginRenderPass(const RenderPassBeginDesc& desc) noexcept
 {
-    return WriteCommand(CommandOpcode::BeginRenderPass, &desc, static_cast<std::uint16_t>(sizeof(desc)));
+    return WriteCommand(CommandOpcode::BeginRenderPass, &desc, static_cast<std::uint32_t>(sizeof(desc)));
 }
 
 bool CommandEncoder::WriteEndRenderPass() noexcept
@@ -155,17 +155,17 @@ bool CommandEncoder::WriteEndRenderPass() noexcept
 
 bool CommandEncoder::WriteSetViewport(const Viewport& viewport) noexcept
 {
-    return WriteCommand(CommandOpcode::SetViewport, &viewport, static_cast<std::uint16_t>(sizeof(viewport)));
+    return WriteCommand(CommandOpcode::SetViewport, &viewport, static_cast<std::uint32_t>(sizeof(viewport)));
 }
 
 bool CommandEncoder::WriteSetScissor(const ScissorRect& rect) noexcept
 {
-    return WriteCommand(CommandOpcode::SetScissor, &rect, static_cast<std::uint16_t>(sizeof(rect)));
+    return WriteCommand(CommandOpcode::SetScissor, &rect, static_cast<std::uint32_t>(sizeof(rect)));
 }
 
 bool CommandEncoder::WriteSetGraphicsPipeline(GraphicsPipelineHandle pipeline) noexcept
 {
-    return WriteCommand(CommandOpcode::SetGraphicsPipeline, &pipeline, static_cast<std::uint16_t>(sizeof(pipeline)));
+    return WriteCommand(CommandOpcode::SetGraphicsPipeline, &pipeline, static_cast<std::uint32_t>(sizeof(pipeline)));
 }
 
 bool CommandEncoder::WriteSetBindGroup(std::uint32_t groupIndex, BindGroupHandle group,
@@ -185,7 +185,7 @@ bool CommandEncoder::WriteSetBindGroup(std::uint32_t groupIndex, BindGroupHandle
         return false;
     }
 
-    const auto payloadBytes = static_cast<std::uint16_t>(sizeof(payload) + extraBytes);
+    const auto payloadBytes = static_cast<std::uint32_t>(sizeof(payload) + extraBytes);
     const CommandHeader header{.opcode = CommandOpcode::SetBindGroup, .payloadBytes = payloadBytes};
     if (!WriteBytes(&header, sizeof(header)) || !WriteBytes(&payload, sizeof(payload)))
     {
@@ -202,23 +202,23 @@ bool CommandEncoder::WriteSetBindGroup(std::uint32_t groupIndex, BindGroupHandle
 bool CommandEncoder::WriteSetVertexBuffer(std::uint32_t slot, BufferHandle buffer, std::uint64_t offset) noexcept
 {
     const SetVertexBufferPayload payload{.slot = slot, .buffer = buffer, .offset = offset};
-    return WriteCommand(CommandOpcode::SetVertexBuffer, &payload, static_cast<std::uint16_t>(sizeof(payload)));
+    return WriteCommand(CommandOpcode::SetVertexBuffer, &payload, static_cast<std::uint32_t>(sizeof(payload)));
 }
 
 bool CommandEncoder::WriteSetIndexBuffer(BufferHandle buffer, IndexType type, std::uint64_t offset) noexcept
 {
     const SetIndexBufferPayload payload{.buffer = buffer, .type = type, .offset = offset};
-    return WriteCommand(CommandOpcode::SetIndexBuffer, &payload, static_cast<std::uint16_t>(sizeof(payload)));
+    return WriteCommand(CommandOpcode::SetIndexBuffer, &payload, static_cast<std::uint32_t>(sizeof(payload)));
 }
 
 bool CommandEncoder::WriteDraw(const DrawPayload& payload) noexcept
 {
-    return WriteCommand(CommandOpcode::Draw, &payload, static_cast<std::uint16_t>(sizeof(payload)));
+    return WriteCommand(CommandOpcode::Draw, &payload, static_cast<std::uint32_t>(sizeof(payload)));
 }
 
 bool CommandEncoder::WriteDrawIndexed(const DrawIndexedPayload& payload) noexcept
 {
-    return WriteCommand(CommandOpcode::DrawIndexed, &payload, static_cast<std::uint16_t>(sizeof(payload)));
+    return WriteCommand(CommandOpcode::DrawIndexed, &payload, static_cast<std::uint32_t>(sizeof(payload)));
 }
 
 bool CommandEncoder::WriteBeginDebugGroup(std::string_view label) noexcept
@@ -227,7 +227,7 @@ bool CommandEncoder::WriteBeginDebugGroup(std::string_view label) noexcept
     {
         return false;
     }
-    const auto payloadBytes = static_cast<std::uint16_t>(label.size());
+    const auto payloadBytes = static_cast<std::uint32_t>(label.size());
     const CommandHeader header{.opcode = CommandOpcode::BeginDebugGroup, .payloadBytes = payloadBytes};
     if (!WriteBytes(&header, sizeof(header)))
     {
@@ -244,6 +244,53 @@ bool CommandEncoder::WriteBeginDebugGroup(std::string_view label) noexcept
 bool CommandEncoder::WriteEndDebugGroup() noexcept
 {
     return WriteCommand(CommandOpcode::EndDebugGroup, nullptr, 0U);
+}
+
+bool CommandEncoder::WriteResourceBarrier(std::span<const TextureBarrier> textureBarriers,
+                                          std::span<const BufferBarrier> bufferBarriers) noexcept
+{
+    if (textureBarriers.size() > std::numeric_limits<std::uint32_t>::max() ||
+        bufferBarriers.size() > std::numeric_limits<std::uint32_t>::max())
+    {
+        return false;
+    }
+
+    const auto texCount = static_cast<std::uint32_t>(textureBarriers.size());
+    const auto bufCount = static_cast<std::uint32_t>(bufferBarriers.size());
+    constexpr std::uint32_t kMaxPayloadBytes =
+        std::numeric_limits<std::uint32_t>::max() - static_cast<std::uint32_t>(sizeof(ResourceBarrierPayload));
+    if (texCount > (kMaxPayloadBytes / static_cast<std::uint32_t>(sizeof(TextureBarrier))))
+    {
+        return false;
+    }
+    const std::uint32_t texBytes = texCount * static_cast<std::uint32_t>(sizeof(TextureBarrier));
+    if (bufCount > ((kMaxPayloadBytes - texBytes) / static_cast<std::uint32_t>(sizeof(BufferBarrier))))
+    {
+        return false;
+    }
+    const std::uint32_t bufBytes = bufCount * static_cast<std::uint32_t>(sizeof(BufferBarrier));
+    const std::uint32_t payloadBytes = static_cast<std::uint32_t>(sizeof(ResourceBarrierPayload)) + texBytes + bufBytes;
+
+    const CommandHeader header{.opcode = CommandOpcode::ResourceBarrier, .reserved = 0U, .payloadBytes = payloadBytes};
+    const ResourceBarrierPayload payload{.textureBarrierCount = texCount, .bufferBarrierCount = bufCount};
+    if (!Reserve(sizeof(header) + payloadBytes))
+    {
+        return false;
+    }
+    if (!WriteBytes(&header, sizeof(header)) || !WriteBytes(&payload, sizeof(payload)))
+    {
+        return false;
+    }
+    if (texBytes > 0U && !WriteBytes(textureBarriers.data(), texBytes))
+    {
+        return false;
+    }
+    if (bufBytes > 0U && !WriteBytes(bufferBarriers.data(), bufBytes))
+    {
+        return false;
+    }
+    ++m_commandCount;
+    return true;
 }
 
 struct CommandList::Impl
@@ -414,6 +461,27 @@ void CommandList::EndRenderPass() noexcept
         return;
     }
     m_impl->inRenderPass = false;
+}
+
+void CommandList::ResourceBarrier(std::span<const TextureBarrier> textureBarriers,
+                                  std::span<const BufferBarrier> bufferBarriers) noexcept
+{
+    if ((m_impl == nullptr || !m_impl->EnsureRecording()) || m_impl->inRenderPass)
+    {
+        if (m_impl != nullptr)
+        {
+            m_impl->MarkInvalid();
+        }
+        return;
+    }
+    if (textureBarriers.empty() && bufferBarriers.empty())
+    {
+        return;
+    }
+    if (!m_impl->encoder.WriteResourceBarrier(textureBarriers, bufferBarriers))
+    {
+        m_impl->stickyInvalid = true;
+    }
 }
 
 void CommandList::SetViewport(const Viewport& viewport) noexcept
